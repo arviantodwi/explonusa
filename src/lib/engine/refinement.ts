@@ -1,97 +1,139 @@
+import zoomWorkerUrl from './masks.worker.ts?worker&url';
 import type { Rect } from './camera';
-import type { MaskGraph } from './mask-graph';
-import { buildMaskGraphFromRegions } from './mask-graph';
+import { ZOOM_WORKER_PROTOCOL, type MaskFieldJob } from './zoom-protocol';
+import type {
+	MaskFieldResult,
+	MaskWorkerRequest,
+	MaskWorkerRequestMessage,
+	MaskWorkerResponse,
+	TerrainDetailResult,
+} from './zoom-protocol';
 
-export interface MaskJob {
-	current: number;
-	w: number;
-	h: number;
-	view: Rect;
-	density: number;
-	z: number;
-}
-
-export interface MaskResult extends MaskJob {
-	ids: Uint8Array;
-	dist: Uint8Array;
-}
-
-export interface DetailResult {
-	current: number;
-	w: number;
-	h: number;
-	view: Rect;
-	step: number;
-	z: number;
-	heightmap: Uint8Array;
-}
-
-export type MaskWorkerRequest = { type: 'graph'; graph: MaskGraph } | ({ type: 'masks' } & MaskJob);
-
-export type MaskWorkerResponse =
-	| ({ type: 'masks' } & MaskResult)
-	| ({ type: 'detail' } & DetailResult)
-	| { type: 'error'; current?: number; message: string };
+export type {
+	MaskFieldJob,
+	MaskFieldResult,
+	MaskWorkerRequest,
+	MaskWorkerResponse,
+	TerrainDetailResult,
+} from './zoom-protocol';
 
 export interface RefinementHandlers {
-	onMasks?: (result: MaskResult) => void;
-	onDetail?: (result: DetailResult) => void;
+	onMasks?: (result: MaskFieldResult) => void;
+	onDetail?: (result: TerrainDetailResult) => void;
+	onDetailUnavailable?: (current: number, view: Rect, reason: string) => void;
+	/** A reply was rejected as stale; `restarts` is the number of fresh worker spawns so far. */
+	onStale?: (rejected: number, restarts: number) => void;
 	onError?: (error: Error) => void;
 }
 
+const MAX_WORKER_RESTARTS = 1;
+
+function workerUrl(restart: number): string {
+	if (restart <= 0) return zoomWorkerUrl;
+	const separator = zoomWorkerUrl.includes('?') ? '&' : '?';
+	return `${zoomWorkerUrl}${separator}worker_retry=${restart}`;
+}
+
 /**
- * Clean boundary for the prototype's local mask + DEM refinement pipeline.
+ * Live view-space mask and local DEM pipeline. The worker is created lazily by
+ * the engine only when zoom crosses 1.12x; no tile or mask work happens at Fit.
  *
- * The approved big-2026 two-pass renderer is a static single-scale national
- * shader pair: it has no uniforms or texture branches for worker masks, a
- * local DEM layer, u_definition or atlas switching. Wiring this pipeline into
- * the visible frame would require replacing those shaders, so it is shipped
- * as an opt-in module with the same message contract and transferable buffers.
+ * The Vite `?worker&url` import emits a hashed asset in production and lets dev
+ * HMR track the worker entry and its module graph. Every request and reply is
+ * stamped with ZOOM_WORKER_PROTOCOL; a worker that answers without the current
+ * protocol is treated as stale, terminated, and replaced once from a fresh URL
+ * (cache-busted with `worker_retry`) before replaying the latest mask job.
  */
 export class RefinementPipeline {
-	private worker: Worker;
+	private worker: Worker | null = null;
 	private current = 0;
 	private disposed = false;
+	private restarts = 0;
+	private rejected = 0;
+	private latestJob: MaskWorkerRequestMessage | null = null;
 
-	constructor(handlers: RefinementHandlers = {}, graph: MaskGraph = buildMaskGraphFromRegions()) {
-		this.worker = new Worker(new URL('./masks.worker.ts', import.meta.url), {
+	constructor(private handlers: RefinementHandlers = {}) {
+		this.worker = this.spawn(0);
+	}
+
+	private spawn(restart: number): Worker {
+		const worker = new Worker(workerUrl(restart), {
 			type: 'module',
-			name: 'explonusa-refinement',
+			name: 'explonusa-zoom',
 		});
-		this.worker.onmessage = (event: MessageEvent<MaskWorkerResponse>) => {
-			const message = event.data;
+		this.worker = worker;
+		worker.onmessage = (event: MessageEvent<MaskWorkerResponse>) => {
+			if (this.disposed || this.worker !== worker) return;
+			const message = event.data as MaskWorkerResponse | null | undefined;
+			if (!message || typeof message !== 'object' || message.protocol !== ZOOM_WORKER_PROTOCOL) {
+				this.handleProtocolMismatch();
+				return;
+			}
 			if (message.type === 'masks') {
-				handlers.onMasks?.(message);
+				this.handlers.onMasks?.(message);
 			} else if (message.type === 'detail') {
-				handlers.onDetail?.(message);
-			} else {
-				handlers.onError?.(new Error(message.message));
+				this.handlers.onDetail?.(message);
+			} else if (message.type === 'detailUnavailable') {
+				this.handlers.onDetailUnavailable?.(message.current, message.view, message.reason);
+			} else if (message.type === 'error') {
+				this.handlers.onError?.(new Error(message.message));
 			}
 		};
-		this.worker.onerror = (event) => {
-			handlers.onError?.(new Error(event.message || 'Refinement worker failed'));
+		worker.onerror = (event) => {
+			if (this.disposed || this.worker !== worker) return;
+			this.handlers.onError?.(new Error(event.message || 'Zoom worker failed'));
 		};
-		this.worker.postMessage({ type: 'graph', graph } satisfies MaskWorkerRequest);
+		return worker;
+	}
+
+	private handleProtocolMismatch(): void {
+		this.rejected++;
+		const stale = this.worker;
+		this.worker = null;
+		stale?.terminate();
+		if (this.restarts < MAX_WORKER_RESTARTS) {
+			this.restarts++;
+			let fresh: Worker;
+			try {
+				fresh = this.spawn(this.restarts);
+			} catch (error) {
+				this.handlers.onStale?.(this.rejected, this.restarts);
+				this.handlers.onError?.(error instanceof Error ? error : new Error(String(error)));
+				return;
+			}
+			this.worker = fresh;
+			this.handlers.onStale?.(this.rejected, this.restarts);
+			if (this.latestJob) fresh.postMessage(this.latestJob);
+			return;
+		}
+		this.handlers.onStale?.(this.rejected, this.restarts);
+		this.handlers.onError?.(new Error('Zoom worker protocol mismatch after restart'));
 	}
 
 	get latestId(): number {
 		return this.current;
 	}
 
-	requestMasks(job: Omit<MaskJob, 'current'>): number {
+	requestMasks(job: Omit<MaskFieldJob, 'current'>): number {
 		if (this.disposed) throw new Error('Refinement pipeline has been disposed.');
+		if (!this.worker) throw new Error('Zoom worker is unavailable.');
 		const current = ++this.current;
-		this.worker.postMessage({ type: 'masks', current, ...job } satisfies MaskWorkerRequest);
+		const request: MaskWorkerRequestMessage = {
+			type: 'masks',
+			protocol: ZOOM_WORKER_PROTOCOL,
+			current,
+			...job,
+		};
+		this.latestJob = request;
+		this.worker.postMessage(request satisfies MaskWorkerRequest);
 		return current;
-	}
-
-	refineView(view: Rect, width: number, height: number, density: number, z: number): number {
-		return this.requestMasks({ view, w: width, h: height, density, z });
 	}
 
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		this.worker.terminate();
+		this.worker?.terminate();
+		this.worker = null;
+		this.latestJob = null;
 	}
 }
