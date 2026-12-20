@@ -33,6 +33,9 @@ Thumbs.db
 # Editors
 *.swp
 *~
+.openchamber
+!.openchamber/plans
+!.openchamber/notes-todos.json
 
 # Logs
 *.log

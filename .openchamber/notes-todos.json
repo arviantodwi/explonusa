@@ -1,0 +1,17 @@
+{
+	"version": 1,
+	"notes": [
+		{
+			"id": "255a367b-585a-4a3a-915c-aebd3b301745",
+			"body": "Explonusa map: the ocean is not a separate asset. It is computed analytically inside the approved moonlit-relief fragment shader (src/lib/engine/shaders/indonesia-big-2026-moonlit-relief.glsl, ocean(p, d) around line 67): a procedural noise-and-reflection field in world coordinates with the moon glare baked into the math (moon path centered at frame x 1154, y 1680, bottom-origin). The coverage texture only decides where land ends (water fraction plus shore-distance channels); everything watery is shader math.\n\nConsequence: once a shader maps pixels to the camera view rect (view-driven rendering), the same ocean() fills any viewport with continuous ocean for free. There is no ocean asset to create, bake or maintain. Do not export or bake an ocean texture; keep ocean() as the single source, and carry it unchanged into any new shader work.\n\nVerified 2026-12-20 by reading the shipped shader file.",
+			"createdAt": 1797747968738,
+			"updatedAt": 1797747968738,
+			"source": "agent",
+			"pinned": false,
+			"origin": {
+				"sessionId": "ses_d70b3cbbdffe8M5mLSSKN5HiD4"
+			}
+		}
+	],
+	"todos": []
+}
