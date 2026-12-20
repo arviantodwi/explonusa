@@ -1,0 +1,42 @@
+{
+	"name": "explonusa",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vp dev",
+		"build": "vp build",
+		"preview": "vp preview",
+		"prepare": "svelte-kit sync",
+		"check": "vp check",
+		"test:e2e": "playwright test"
+	},
+	"dependencies": {
+		"bits-ui": "2.24.3"
+	},
+	"devDependencies": {
+		"@fontsource-variable/inter": "5.3.2",
+		"@fontsource-variable/manrope": "5.3.2",
+		"@playwright/test": "1.66.1",
+		"@sveltejs/adapter-static": "3.0.11",
+		"@sveltejs/kit": "2.70.4",
+		"@sveltejs/vite-plugin-svelte": "7.3.3",
+		"@types/node": "26.6.12",
+		"pngjs": "7.0.0",
+		"svelte": "5.61.1",
+		"typescript": "6.0.3",
+		"vite-plus": "1.10.0"
+	},
+	"devEngines": {
+		"packageManager": {
+			"name": "pnpm",
+			"version": "^12.30.1",
+			"onFail": "download"
+		},
+		"runtime": {
+			"name": "node",
+			"version": "^26.15.1",
+			"onFail": "download"
+		}
+	}
+}
