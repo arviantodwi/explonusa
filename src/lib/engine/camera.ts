@@ -25,6 +25,10 @@ export interface MapView {
 	width: number;
 	height: number;
 	maxZoom: number;
+	/** Responsive home rect in world space at zoom 1 for the current viewport aspect. */
+	home: Rect;
+	/** Home-camera scale s = min(W / 1600, H / 800), CSS pixels per world unit at zoom 1. */
+	homeScale: number;
 }
 
 export const WORLD_WIDTH = 1600;
@@ -49,6 +53,22 @@ export function sameCamera(a: Camera, b: Camera): boolean {
 	);
 }
 
+/**
+ * Home camera scale in CSS pixels per world unit, matching the approved
+ * responsive shaders: s = min(W / 1600, H / 800).
+ */
+export function homeScale(width: number, height: number): number {
+	return Math.min(Math.max(1, width) / WORLD_WIDTH, Math.max(1, height) / 800);
+}
+
+/** World rect shown at zoom 1 for a viewport, centered on (800, 480). */
+export function homeRect(width: number, height: number): Rect {
+	const s = homeScale(width, height);
+	const w = Math.max(1, width) / s;
+	const h = Math.max(1, height) / s;
+	return [WORLD_WIDTH / 2 - w / 2, WORLD_HEIGHT / 2 - h / 2, w, h];
+}
+
 export function viewForCamera(
 	camera: Camera,
 	width: number,
@@ -57,10 +77,10 @@ export function viewForCamera(
 ): MapView {
 	const safeWidth = Math.max(1, width);
 	const safeHeight = Math.max(1, height);
-	const ratio = safeWidth / safeHeight;
 	const z = clamp(camera.z, 1, maxZoom);
-	const w = Math.max(WORLD_WIDTH, WORLD_HEIGHT * ratio) / z;
-	const h = w / ratio;
+	const home = homeRect(safeWidth, safeHeight);
+	const w = home[2] / z;
+	const h = home[3] / z;
 	const rect: Rect = [camera.x - w / 2, camera.y - h / 2, w, h];
 	return {
 		rect,
@@ -68,6 +88,8 @@ export function viewForCamera(
 		width: safeWidth,
 		height: safeHeight,
 		maxZoom,
+		home,
+		homeScale: homeScale(safeWidth, safeHeight),
 	};
 }
 
@@ -77,14 +99,15 @@ export function limitCamera(
 	height: number,
 	maxZoom = MAX_ZOOM,
 ): Camera {
-	const ratio = Math.max(1, width) / Math.max(1, height);
+	const home = homeRect(width, height);
 	const z = clamp(camera.z, 1, maxZoom);
-	const visibleWidth = Math.max(WORLD_WIDTH, WORLD_HEIGHT * ratio) / z;
-	const padX = Math.min(WORLD_WIDTH / 2, visibleWidth / 2);
-	const padY = Math.min(WORLD_HEIGHT / 2, Math.max(WORLD_HEIGHT, WORLD_WIDTH / ratio) / (2 * z));
+	const visibleWidth = home[2] / z;
+	const visibleHeight = home[3] / z;
+	const padX = Math.min(home[2] / 2, visibleWidth / 2);
+	const padY = Math.min(home[3] / 2, visibleHeight / 2);
 	return {
-		x: clamp(camera.x, padX, WORLD_WIDTH - padX),
-		y: clamp(camera.y, padY, WORLD_HEIGHT - padY),
+		x: clamp(camera.x, home[0] + padX, home[0] + home[2] - padX),
+		y: clamp(camera.y, home[1] + padY, home[1] + home[3] - padY),
 		z,
 	};
 }
@@ -113,11 +136,6 @@ export function worldToScreen(
 	};
 }
 
-/** Pixels per world unit at zoom 1 when the 1600x960 frame is fully contained. */
-export function fitScale(width: number, height: number): number {
-	return Math.min(Math.max(1, width) / WORLD_WIDTH, Math.max(1, height) / WORLD_HEIGHT);
-}
-
 /** Camera that places a world point at the centre of the available (inset) area. */
 export function cameraForPoint(
 	worldX: number,
@@ -129,7 +147,7 @@ export function cameraForPoint(
 	maxZoom = MAX_ZOOM,
 ): Camera {
 	const z = clamp(zoom, 1, maxZoom);
-	const scale = fitScale(width, height) * z;
+	const scale = homeScale(width, height) * z;
 	const centreX = (inset.left + width - inset.right) / 2;
 	const centreY = (inset.top + height - inset.bottom) / 2;
 	const camera: Camera = {
@@ -151,7 +169,7 @@ export function cameraForBounds(
 ): Camera {
 	const availableWidth = Math.max(80, width - inset.left - inset.right - padding * 2);
 	const availableHeight = Math.max(80, height - inset.top - inset.bottom - padding * 2);
-	const scaleAtOne = fitScale(width, height);
+	const scaleAtOne = homeScale(width, height);
 	const zoom = clamp(
 		Math.min(
 			maxZoom,
@@ -181,17 +199,13 @@ export function cameraForZoomAt(
 	useAbsoluteZoom: boolean,
 	maxZoom = view.maxZoom,
 ): Camera {
-	const ax = clamp(anchorX / view.width, 0, 1);
-	const ay = clamp(anchorY / view.height, 0, 1);
 	const world = screenToWorld(view, anchorX, anchorY);
 	const currentZ = view.camera.z;
 	const targetZ = clamp(useAbsoluteZoom ? factorOrZoom : currentZ * factorOrZoom, 1, maxZoom);
-	const ratio = view.width / view.height;
-	const w = Math.max(WORLD_WIDTH, WORLD_HEIGHT * ratio) / targetZ;
-	const h = w / ratio;
+	const scale = homeScale(view.width, view.height) * targetZ;
 	const camera: Camera = {
-		x: world.x + (0.5 - ax) * w,
-		y: world.y + (0.5 - ay) * h,
+		x: world.x - (anchorX - view.width / 2) / scale,
+		y: world.y - (anchorY - view.height / 2) / scale,
 		z: targetZ,
 	};
 	return limitCamera(camera, view.width, view.height, maxZoom);

@@ -1,12 +1,12 @@
-import reliefSource from './shaders/indonesia-big-2026-moonlit-relief.glsl?raw';
-import tideSource from './shaders/indonesia-big-2026-moon-tide.glsl?raw';
+import reliefSource from './shaders/indonesia-big-2026-responsive-relief.glsl?raw';
+import tideSource from './shaders/indonesia-big-2026-responsive-tide.glsl?raw';
 import displaySource from './shaders/display.glsl?raw';
-import type { RegionHit } from './camera';
+import type { Rect, RegionHit } from './camera';
 
-export const PASS_WIDTH = 1920;
-export const PASS_HEIGHT = 1152;
 export const INDEX_WIDTH = 3840;
 export const INDEX_HEIGHT = 2304;
+export const MAX_BUFFER_EDGE = 3840;
+export const MAX_BUFFER_PIXELS = 3840 * 2160;
 const INDEX_SCALE_X = INDEX_WIDTH / 1600;
 const INDEX_SCALE_Y = INDEX_HEIGHT / 960;
 
@@ -44,11 +44,14 @@ const TEXTURE_NAMES = {
 	coverage: 'indonesia-big-2026-coverage-20.png',
 	index: 'indonesia-big-2026-index-20.png',
 	boundaries: 'indonesia-big-2026-boundaries-20.png',
+	wings: 'indonesia-big-2026-ultrawide-context.png',
 } as const;
 
 export class ReliefRenderer {
 	readonly isWebGL2: boolean;
 	readonly isSoftware: boolean;
+	/** Longest drawing-buffer edge this context can render, capped at 3840. */
+	readonly maxBufferEdge: number;
 	private gl: GL;
 	private canvas: HTMLCanvasElement;
 	private assetBase: string;
@@ -61,9 +64,12 @@ export class ReliefRenderer {
 		coverage: WebGLTexture;
 		index: WebGLTexture;
 		boundaries: WebGLTexture;
+		wings: WebGLTexture;
 	} | null = null;
 	private content: Target | null = null;
 	private scene: Target | null = null;
+	private targetWidth = 0;
+	private targetHeight = 0;
 	private pickFramebuffer: WebGLFramebuffer | null = null;
 	private pickPixel = new Uint8Array(4);
 	private indexReadbackOk = true;
@@ -82,6 +88,12 @@ export class ReliefRenderer {
 		this.isWebGL2 = isWebGL2;
 		this.isSoftware = isSoftware;
 		this.assetBase = assetBase.replace(/\/+$/, '');
+		const maxTexture = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE) || MAX_BUFFER_EDGE);
+		const viewportDims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | number[] | null;
+		const maxViewportWidth = Number(viewportDims?.[0] || MAX_BUFFER_EDGE);
+		const maxViewportHeight = Number(viewportDims?.[1] || MAX_BUFFER_EDGE);
+		const maxViewport = Math.max(1, Math.min(maxViewportWidth, maxViewportHeight));
+		this.maxBufferEdge = Math.max(1, Math.min(MAX_BUFFER_EDGE, maxTexture, maxViewport));
 	}
 
 	static async create(canvas: HTMLCanvasElement, assetBase: string): Promise<ReliefRenderer> {
@@ -246,6 +258,12 @@ export class ReliefRenderer {
 		return { texture, framebuffer };
 	}
 
+	private deleteTarget(target: Target | null): void {
+		if (!target) return;
+		this.gl.deleteTexture(target.texture);
+		this.gl.deleteFramebuffer(target.framebuffer);
+	}
+
 	private async initialise(): Promise<void> {
 		const gl = this.gl;
 		this.vertexBuffer = gl.createBuffer();
@@ -256,29 +274,56 @@ export class ReliefRenderer {
 		gl.disable(gl.DEPTH_TEST);
 		gl.disable(gl.BLEND);
 
-		this.relief = this.pipeline(reliefSource, 'moonlit relief');
-		this.tide = this.pipeline(tideSource, 'moon tide');
+		this.relief = this.pipeline(reliefSource, 'responsive moonlit relief');
+		this.tide = this.pipeline(tideSource, 'responsive moon tide');
 		this.display = this.pipeline(displaySource, 'display');
 
 		const makeUrl = (file: string) => `${this.assetBase}/${file}`;
-		const [overview, coverage, index, boundaries] = await Promise.all([
+		const [overview, coverage, index, boundaries, wings] = await Promise.all([
 			this.loadTexture(makeUrl(TEXTURE_NAMES.overview), false),
 			this.loadTexture(makeUrl(TEXTURE_NAMES.coverage), true),
 			this.loadTexture(makeUrl(TEXTURE_NAMES.index), false),
 			this.loadTexture(makeUrl(TEXTURE_NAMES.boundaries), false),
+			this.loadTexture(makeUrl(TEXTURE_NAMES.wings), false),
 		]);
 		if (this.disposed) {
 			gl.deleteTexture(overview);
 			gl.deleteTexture(coverage);
 			gl.deleteTexture(index);
 			gl.deleteTexture(boundaries);
+			gl.deleteTexture(wings);
 			return;
 		}
-		this.textures = { overview, coverage, index, boundaries };
-		this.content = this.createTarget(PASS_WIDTH, PASS_HEIGHT);
-		this.scene = this.createTarget(PASS_WIDTH, PASS_HEIGHT);
+		this.textures = { overview, coverage, index, boundaries, wings };
 		this.pickFramebuffer = gl.createFramebuffer();
 		this.passDirty = true;
+	}
+
+	/** Resize the pass-1/pass-2 render targets. Returns true when the targets were recreated. */
+	setTargetSize(width: number, height: number): boolean {
+		const w = Math.max(1, Math.round(width));
+		const h = Math.max(1, Math.round(height));
+		if (this.content && this.scene && this.targetWidth === w && this.targetHeight === h) {
+			return false;
+		}
+		this.deleteTarget(this.content);
+		this.deleteTarget(this.scene);
+		this.content = null;
+		this.scene = null;
+		this.content = this.createTarget(w, h);
+		this.scene = this.createTarget(w, h);
+		this.targetWidth = w;
+		this.targetHeight = h;
+		this.passDirty = true;
+		return true;
+	}
+
+	get passWidth(): number {
+		return this.targetWidth;
+	}
+
+	get passHeight(): number {
+		return this.targetHeight;
 	}
 
 	private bindTexture(unit: number, texture: WebGLTexture | null): void {
@@ -329,16 +374,26 @@ export class ReliefRenderer {
 	}
 
 	renderRelief(): void {
-		if (!this.textures || !this.content || !this.relief) return;
+		if (
+			!this.textures ||
+			!this.content ||
+			!this.relief ||
+			!this.targetWidth ||
+			!this.targetHeight
+		) {
+			return;
+		}
 		const gl = this.gl;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.content.framebuffer);
-		gl.viewport(0, 0, PASS_WIDTH, PASS_HEIGHT);
+		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.relief);
 		this.bindTexture(0, this.textures.overview);
 		this.bindTexture(1, this.textures.coverage);
+		this.bindTexture(2, this.textures.wings);
 		this.uniform1i(u, 'overview', 0);
 		this.uniform1i(u, 'coverage', 1);
-		this.uniform2f(u, 'resolution', PASS_WIDTH, PASS_HEIGHT);
+		this.uniform1i(u, 'wings', 2);
+		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
 		this.uniform1f(u, 'context', 1);
 		this.uniform1f(u, 'angle', 0.62);
 		this.uniform1f(u, 'azimuth', 155.77);
@@ -349,15 +404,12 @@ export class ReliefRenderer {
 	}
 
 	renderTide(scene: SceneUniforms): void {
-		if (!this.textures || !this.content || !this.scene || !this.tide) {
-			this.renderRelief();
-			if (!this.textures || !this.content || !this.scene || !this.tide) return;
-		}
+		if (!this.textures || !this.content || !this.scene || !this.tide) return;
 		if (this.passDirty) this.renderRelief();
 		if (!this.textures || !this.content || !this.scene || !this.tide) return;
 		const gl = this.gl;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.framebuffer);
-		gl.viewport(0, 0, PASS_WIDTH, PASS_HEIGHT);
+		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.tide);
 		this.bindTexture(0, this.content.texture);
 		this.bindTexture(1, this.textures.index);
@@ -365,7 +417,7 @@ export class ReliefRenderer {
 		this.uniform1i(u, 'content', 0);
 		this.uniform1i(u, 'index', 1);
 		this.uniform1i(u, 'shore', 2);
-		this.uniform2f(u, 'resolution', PASS_WIDTH, PASS_HEIGHT);
+		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
 		this.uniform1f(u, 'time', scene.time);
 		this.uniform2f(u, 'mouse', scene.mouseX, scene.mouseY);
 		this.uniform1f(u, 'region', scene.region);
@@ -376,7 +428,7 @@ export class ReliefRenderer {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
 
-	present(viewRect: [number, number, number, number], width: number, height: number): void {
+	present(viewRect: Rect, homeRect: Rect, width: number, height: number): void {
 		if (!this.scene || !this.display || this.passDirty) return;
 		const gl = this.gl;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -386,6 +438,7 @@ export class ReliefRenderer {
 		this.uniform1i(u, 'scene', 0);
 		this.uniform2f(u, 'resolution', width, height);
 		this.uniform4f(u, 'view', viewRect[0], viewRect[1], viewRect[2], viewRect[3]);
+		this.uniform4f(u, 'home', homeRect[0], homeRect[1], homeRect[2], homeRect[3]);
 		this.drawTriangle();
 	}
 
@@ -467,15 +520,8 @@ export class ReliefRenderer {
 		if (this.disposed) return;
 		this.disposed = true;
 		const gl = this.gl;
-		const del = (
-			item: { texture?: WebGLTexture | null; framebuffer?: WebGLFramebuffer | null } | null,
-		) => {
-			if (!item) return;
-			if (item.texture) gl.deleteTexture(item.texture);
-			if (item.framebuffer) gl.deleteFramebuffer(item.framebuffer);
-		};
-		del(this.content);
-		del(this.scene);
+		this.deleteTarget(this.content);
+		this.deleteTarget(this.scene);
 		if (this.pickFramebuffer) gl.deleteFramebuffer(this.pickFramebuffer);
 		if (this.textures) {
 			Object.values(this.textures).forEach((texture) => gl.deleteTexture(texture));

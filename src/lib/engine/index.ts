@@ -5,6 +5,7 @@ import {
 	clamp,
 	ease,
 	HOME_CAMERA,
+	homeRect,
 	limitCamera,
 	screenToWorld,
 	viewForCamera,
@@ -15,7 +16,7 @@ import {
 	type Rect,
 	type RegionHit,
 } from './camera';
-import { PASS_HEIGHT, PASS_WIDTH, ReliefRenderer } from './renderer';
+import { MAX_BUFFER_EDGE, MAX_BUFFER_PIXELS, ReliefRenderer } from './renderer';
 
 export type { Camera, Inset, MapView, Rect, RegionHit } from './camera';
 export {
@@ -23,6 +24,8 @@ export {
 	WORLD_HEIGHT,
 	WORLD_WIDTH,
 	clamp,
+	homeRect,
+	homeScale,
 	screenToWorld,
 	viewForCamera,
 	worldToScreen,
@@ -100,8 +103,6 @@ interface AnchorState {
 }
 
 const DEFAULT_FOCUS_INSET: Inset = { top: 92, right: 96, bottom: 112, left: 72 };
-const PASS_SCALE_X = PASS_WIDTH / 1600;
-const PASS_SCALE_Y = PASS_HEIGHT / 960;
 
 function hitKey(hit: RegionHit | null): string {
 	return hit ? `${hit.regionId}:${hit.island}` : '';
@@ -162,10 +163,31 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function emitView(): void {
 		if (!options.onView) return;
-		const key = `${view.rect.join(',')}|${view.width}x${view.height}|${view.camera.z.toFixed(4)}`;
+		const key = `${view.rect.join(',')}|${view.home.join(',')}|${view.width}x${view.height}|${view.camera.z.toFixed(4)}`;
 		if (key === lastEmittedView) return;
 		lastEmittedView = key;
 		options.onView(view);
+	}
+
+	/**
+	 * Drawing buffer = CSS size x devicePixelRatio, capped to the GL texture /
+	 * viewport limit, a 3840 px longest edge and 8,294,400 pixels (3840x2160).
+	 */
+	function bufferSize(cssWidth: number, cssHeight: number): { width: number; height: number } {
+		const edgeCap = renderer?.maxBufferEdge ?? MAX_BUFFER_EDGE;
+		const dpr = window.devicePixelRatio || 1;
+		const scale = Math.max(
+			0.25,
+			Math.min(
+				dpr,
+				edgeCap / Math.max(cssWidth, cssHeight),
+				Math.sqrt(MAX_BUFFER_PIXELS / (cssWidth * cssHeight)),
+			),
+		);
+		return {
+			width: Math.max(4, Math.round(cssWidth * scale)),
+			height: Math.max(4, Math.round(cssHeight * scale)),
+		};
 	}
 
 	function emitHover(hit: RegionHit | null): void {
@@ -227,16 +249,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 		view = viewForCamera(camera, size.width, size.height, maxZoom);
 
-		const density = Math.min(
-			window.devicePixelRatio || 1,
-			2,
-			2880 / Math.max(size.width, size.height),
-		);
-		const bw = Math.max(4, Math.round(size.width * density));
-		const bh = Math.max(4, Math.round(size.height * density));
-		if (canvas.width !== bw || canvas.height !== bh) {
-			canvas.width = bw;
-			canvas.height = bh;
+		const buffer = bufferSize(size.width, size.height);
+		if (canvas.width !== buffer.width || canvas.height !== buffer.height) {
+			canvas.width = buffer.width;
+			canvas.height = buffer.height;
+		}
+		if (renderer.setTargetSize(canvas.width, canvas.height)) {
+			dirtyScene = true;
 		}
 
 		const nextActive = selected ?? hover;
@@ -261,8 +280,14 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const softwareThrottle = renderer.isSoftware ? 66 : 0;
 		const sceneDue = !softwareThrottle || now - lastSceneAt >= softwareThrottle || dirtyScene;
 		if (needsScene && sceneDue) {
-			const mouseX = pointer ? (pointer.x / 1600) * PASS_SCALE_X : -100;
-			const mouseY = pointer ? (1 - pointer.y / 960) * PASS_SCALE_Y : -100;
+			let mouseX = -100;
+			let mouseY = -100;
+			if (pointer) {
+				const homeX = (pointer.x - view.home[0]) / view.home[2];
+				const homeY = (pointer.y - view.home[1]) / view.home[3];
+				mouseX = homeX * renderer.passWidth;
+				mouseY = (1 - homeY) * renderer.passHeight;
+			}
 			renderer.renderTide({
 				region: active?.regionId ?? 0,
 				island: active?.island ?? 0,
@@ -275,7 +300,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			dirtyScene = false;
 			lastSceneAt = now;
 		}
-		renderer.present(view.rect, canvas.width, canvas.height);
+		renderer.present(view.rect, view.home, canvas.width, canvas.height);
 		emitView();
 
 		const keepAnimating =
@@ -389,9 +414,9 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const rect = canvas.getBoundingClientRect();
 		const nx = (dx - rect.left) / Math.max(1, rect.width);
 		const ny = (dy - rect.top) / Math.max(1, rect.height);
-		const ratio = size.width / size.height;
-		const width = Math.max(1600, 960 * ratio) / z;
-		const height = width / ratio;
+		const home = homeRect(size.width, size.height);
+		const width = home[2] / z;
+		const height = home[3] / z;
 		camera = limitCamera(
 			{
 				x: worldX + (0.5 - nx) * width,
@@ -444,9 +469,15 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function onResize(): void {
 		if (!ready || destroyed) return;
 		const size = canvasSize();
+		const atHome = camera.z <= 1.0001;
 		flight = null;
-		camera = limitCamera(camera, size.width, size.height, maxZoom);
+		if (atHome) {
+			camera = { ...HOME_CAMERA };
+		} else {
+			camera = limitCamera(camera, size.width, size.height, maxZoom);
+		}
 		refreshView();
+		dirtyScene = true;
 		requestFrame();
 	}
 
@@ -527,7 +558,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			const size = canvasSize();
 			camera = limitCamera(camera, size.width, size.height, maxZoom);
 			refreshView();
-			renderer.renderRelief();
 			ready = true;
 			lastFrame = performance.now();
 			lastSceneAt = lastFrame - 1000;
