@@ -9,6 +9,8 @@ uniform sampler2D u_overview;
 uniform sampler2D u_coverage;
 /** @label Extended coasts and relief beyond the home view */
 uniform sampler2D u_wings;
+/** @label North and south context for tall viewports */
+uniform sampler2D u_caps;
 /** @label Neighbor brightness
  * @default 1
  * @range 0.5, 1.5
@@ -71,7 +73,9 @@ float field(vec2 p){
 // Reflect just the sky and water. Coast and administrative masks stay in map space.
 vec2 skyAt(vec2 p){
   vec2 uv=p/frameSize;
-  uv.y=clamp(uv.y,0.,1.);
+  float outside=uv.y-clamp(uv.y,0.,1.);
+  float extend=1.-smoothstep(1.35,1.666667,u_resolution.x/u_resolution.y);
+  uv.y=clamp(uv.y,0.,1.)+extend*outside;
   if(cos(radians(u_azimuth))<0.) uv.x=1.-uv.x;
   return uv;
 }
@@ -173,6 +177,31 @@ void main(){
   mask=mix(mask,vec3(rim.r,0.,rim.g),join);
   if(off>.4)mask=vec3(1.,0.,0.);
   if(uv.y<0.||uv.y>1.)mask=vec3(1.,0.,0.);
+  // North and south are foreign context only. The upper strip overlaps 288
+  // units into the home mask to join Thailand to the Malaysian Peninsula.
+  // RGB = coast distance, land coverage and Terrarium z5 luminance.
+  float tall=max(0.,1.-.6*u_resolution.x/u_resolution.y);
+  if(tall>0.&&uv.x>=0.&&uv.x<=1.){
+    float north=(uv.y-1.)*1152.;
+    float south=-uv.y*1152.;
+    bool bridge=north> -288.&&uv.x<.39;
+    if(north>0.||south>0.||bridge){
+      bool upper=north>south;
+      float gap=upper?north:south;
+      float v=upper?(gap>0.?max(1312.5,1312.+north):min(1311.5,1312.+north)):min(1023.5,1024.-south);
+      vec2 capUV=vec2(clamp(uv.x,texel.x,1.-texel.x),clamp(v,.5,2335.5)/2336.);
+      vec3 cap=texture2D(u_caps,capUV).rgb;
+      if(gap>0.){
+        mask=vec3(cap.r,0.,cap.g);
+        relief=cap.b*.88+.012;
+        wing=true;
+      }else if(bridge){
+        float ramp=smoothstep(-288.,-262.,north)*smoothstep(0.,.075,tall);
+        mask.rb=mix(mask.rb,vec2(cap.r,cap.g),ramp);
+      }
+      if(gap>950.)mask=mix(mask,vec3(1.,0.,0.),smoothstep(950.,1023.,gap));
+    }
+  }
   float d=(mask.r*255.-64.)/8.;
   float water=max(0.,1.-mask.g-mask.b);
   vec3 c=vec3(0.);
@@ -183,5 +212,7 @@ void main(){
     vec3 slate=vec3(.042,.069,.111)+light*vec3(.15,.19,.218);
     c+=mask.g*land+mask.b*slate*u_context;
   }
+  float margin=max(-uv.y,uv.y-1.);
+  c=mix(c,vec3(.012,.026,.059),smoothstep(.0,.84,margin)*.92);
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }
