@@ -6,7 +6,7 @@ import type { Rect } from './camera';
  * the current number so a stale worker cannot feed mismatched masks or terrain
  * into the renderer.
  */
-export const ZOOM_WORKER_PROTOCOL = 1;
+export const ZOOM_WORKER_PROTOCOL = 2;
 
 export interface MaskFieldJob {
 	current: number;
@@ -42,6 +42,7 @@ export interface TerrainDetailResult {
 
 export type MaskWorkerRequest =
 	| ({ type: 'masks'; protocol: number } & MaskFieldJob)
+	| ({ type: 'detail'; protocol: number } & MaskFieldJob)
 	| { type: 'cancel'; protocol: number; current: number };
 
 export type MaskWorkerResponse =
@@ -53,7 +54,10 @@ export type MaskWorkerResponse =
 			current: number;
 			view: Rect;
 			reason: string;
+			retryable: boolean;
 	  }
 	| { type: 'error'; protocol: number; current?: number; message: string };
 
 export type MaskWorkerRequestMessage = Extract<MaskWorkerRequest, { type: 'masks' }>;
+export type DetailWorkerRequestMessage = Extract<MaskWorkerRequest, { type: 'detail' }>;
+export type MaskWorkerJobMessage = MaskWorkerRequestMessage | DetailWorkerRequestMessage;

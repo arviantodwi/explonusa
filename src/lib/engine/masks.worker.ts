@@ -1,9 +1,10 @@
 import { loadMaskGraph, type MaskGraph } from './mask-graph';
 import { encodeRelief } from './relief';
-import { fetchTerrariumDetail } from './tiles';
+import { fetchTerrariumDetail, isRetryableTerrainError } from './tiles';
 import type { Rect } from './camera';
 import {
 	ZOOM_WORKER_PROTOCOL,
+	type MaskFieldJob,
 	type MaskWorkerRequest,
 	type MaskWorkerResponse,
 	type TerrainDetailResult,
@@ -457,6 +458,49 @@ const ctx = self as unknown as WorkerScope;
 let latest = 0;
 let controller: AbortController | null = null;
 
+function postDetailUnavailable(job: MaskFieldJob, reason: string, retryable: boolean): void {
+	ctx.postMessage({
+		type: 'detailUnavailable',
+		protocol: ZOOM_WORKER_PROTOCOL,
+		current: job.current,
+		view: job.view,
+		reason,
+		retryable,
+	});
+}
+
+function requestDetail(job: MaskFieldJob, signal: AbortSignal): void {
+	fetchTerrariumDetail({ view: job.view, w: job.w, h: job.h, revision: job.current }, signal)
+		.then((detail) => {
+			if (signal.aborted || job.current !== latest) return;
+			if (!detail) {
+				postDetailUnavailable(job, 'tile zoom below z8 or over the 66-tile budget', false);
+				return;
+			}
+			const heightmap = encodeRelief(detail.heights, detail.w, detail.h);
+			const result: TerrainDetailResult = {
+				current: job.current,
+				view: job.view,
+				w: detail.w,
+				h: detail.h,
+				step: detail.step,
+				z: detail.z,
+				heightmap,
+			};
+			ctx.postMessage({ type: 'detail', protocol: ZOOM_WORKER_PROTOCOL, ...result }, [
+				heightmap.buffer,
+			]);
+		})
+		.catch((error) => {
+			if (signal.aborted || job.current !== latest) return;
+			postDetailUnavailable(
+				job,
+				error instanceof Error ? error.message : String(error),
+				isRetryableTerrainError(error),
+			);
+		});
+}
+
 ctx.onmessage = ({ data }) => {
 	if (data.protocol !== ZOOM_WORKER_PROTOCOL) {
 		ctx.postMessage({
@@ -472,11 +516,15 @@ ctx.onmessage = ({ data }) => {
 		controller?.abort();
 		return;
 	}
-	if (data.type !== 'masks') return;
+	if (data.type !== 'masks' && data.type !== 'detail') return;
 	latest = data.current;
 	controller?.abort();
 	const abort = new AbortController();
 	controller = abort;
+	if (data.type === 'detail') {
+		requestDetail(data, abort.signal);
+		return;
+	}
 	try {
 		const masks = rasterize(data.view, data.w, data.h);
 		const { ids, dist } = computeField(data, masks);
@@ -504,44 +552,5 @@ ctx.onmessage = ({ data }) => {
 		});
 		return;
 	}
-	const signal = abort.signal;
-	fetchTerrariumDetail({ view: data.view, w: data.w, h: data.h }, signal)
-		.then((detail) => {
-			if (!detail) {
-				if (data.current === latest && !signal.aborted) {
-					ctx.postMessage({
-						type: 'detailUnavailable',
-						protocol: ZOOM_WORKER_PROTOCOL,
-						current: data.current,
-						view: data.view,
-						reason: 'tile zoom below z8 or over the 66-tile budget',
-					});
-				}
-				return;
-			}
-			if (signal.aborted || data.current !== latest) return;
-			const heightmap = encodeRelief(detail.heights, detail.w, detail.h);
-			const result: TerrainDetailResult = {
-				current: data.current,
-				view: data.view,
-				w: detail.w,
-				h: detail.h,
-				step: detail.step,
-				z: detail.z,
-				heightmap,
-			};
-			ctx.postMessage({ type: 'detail', protocol: ZOOM_WORKER_PROTOCOL, ...result }, [
-				heightmap.buffer,
-			]);
-		})
-		.catch((error) => {
-			if (signal.aborted || data.current !== latest) return;
-			ctx.postMessage({
-				type: 'detailUnavailable',
-				protocol: ZOOM_WORKER_PROTOCOL,
-				current: data.current,
-				view: data.view,
-				reason: error instanceof Error ? error.message : String(error),
-			});
-		});
+	requestDetail(data, abort.signal);
 };

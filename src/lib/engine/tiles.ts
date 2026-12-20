@@ -10,9 +10,45 @@ export const WORLD_UNITS_PER_LAT = 35.4515643003;
 const TILE_SIZE = 256;
 const MAX_CACHED_TILES = 150;
 const MAX_TILE_BUDGET = 66;
+const TILE_FETCH_TIMEOUT_MS = 10_000;
+const TILE_RETRY_BASE_MS = 400;
+const TILE_RETRY_MAX_MS = 30_000;
+const MAX_TILE_RETRY_STATES = 256;
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 const tileCache = new Map<string, Uint8Array>();
-const pendingTiles = new Map<string, Promise<Uint8Array>>();
+
+interface PendingTile {
+	promise: Promise<Uint8Array>;
+	signal?: AbortSignal;
+}
+
+interface TileRetryState {
+	failures: number;
+	nextAttemptAt: number;
+}
+
+const pendingTiles = new Map<string, PendingTile>();
+const tileRetryState = new Map<string, TileRetryState>();
+
+/**
+ * Fetch-level terrain error. `retryable` is true only for transient network,
+ * timeout and retryable HTTP failures; decode/format errors stay plain Errors.
+ */
+export class TerrainFetchError extends Error {
+	readonly retryable: boolean;
+	readonly status: number;
+
+	constructor(message: string, retryable: boolean, status = 0) {
+		super(message);
+		this.name = 'TerrainFetchError';
+		this.retryable = retryable;
+		this.status = status;
+	}
+}
+
+export function isRetryableTerrainError(error: unknown): boolean {
+	return error instanceof TerrainFetchError && error.retryable;
+}
 
 export interface TerrariumDetailJob {
 	/** BIG CPU top-left terrain rect [L,T,w,h]. */
@@ -20,6 +56,8 @@ export interface TerrariumDetailJob {
 	/** Target field pixel dimensions used to pick the tile zoom. */
 	w: number;
 	h: number;
+	/** Request revision used in tile fetch diagnostics. */
+	revision?: number;
 }
 
 export interface TerrariumDetail {
@@ -42,6 +80,163 @@ export interface DecodedTerrariumTile {
 export function clearTerrariumCache(): void {
 	tileCache.clear();
 	pendingTiles.clear();
+	tileRetryState.clear();
+}
+
+function abortError(): Error {
+	const error = new Error('Terrain fetch was aborted');
+	error.name = 'AbortError';
+	return error;
+}
+
+function isAbortError(error: unknown): boolean {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		(error as { name?: string }).name === 'AbortError'
+	);
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function isTransientHttpStatus(status: number): boolean {
+	return status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
+}
+
+function recordTileFailure(key: string): void {
+	const previous = tileRetryState.get(key);
+	const failures = (previous?.failures ?? 0) + 1;
+	const delay = Math.min(TILE_RETRY_MAX_MS, TILE_RETRY_BASE_MS * 2 ** (failures - 1));
+	tileRetryState.delete(key);
+	tileRetryState.set(key, { failures, nextAttemptAt: Date.now() + delay });
+	while (tileRetryState.size > MAX_TILE_RETRY_STATES) {
+		const oldest = tileRetryState.keys().next().value;
+		if (oldest === undefined) break;
+		tileRetryState.delete(oldest);
+	}
+}
+
+async function waitForTileRetry(key: string, signal?: AbortSignal): Promise<void> {
+	const state = tileRetryState.get(key);
+	if (!state) return;
+	const wait = state.nextAttemptAt - Date.now();
+	if (wait <= 0) return;
+	if (signal?.aborted) throw abortError();
+	await new Promise<void>((resolve, reject) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const onAbort = () => {
+			if (timer !== undefined) clearTimeout(timer);
+			signal?.removeEventListener('abort', onAbort);
+			reject(abortError());
+		};
+		timer = setTimeout(() => {
+			signal?.removeEventListener('abort', onAbort);
+			resolve();
+		}, wait);
+		signal?.addEventListener('abort', onAbort, { once: true });
+	});
+	if (signal?.aborted) throw abortError();
+}
+
+interface TileFetchResponse {
+	ok: boolean;
+	status: number;
+	body: ArrayBuffer;
+}
+
+async function fetchTileWithTimeout(
+	url: string,
+	cache: RequestCache,
+	parentSignal: AbortSignal | undefined,
+	timeoutMs: number,
+): Promise<TileFetchResponse> {
+	const controller = new AbortController();
+	let timedOut = false;
+	const onParentAbort = () => controller.abort();
+	if (parentSignal) {
+		if (parentSignal.aborted) throw abortError();
+		parentSignal.addEventListener('abort', onParentAbort, { once: true });
+	}
+	const timer = setTimeout(() => {
+		timedOut = true;
+		controller.abort();
+	}, timeoutMs);
+	try {
+		const response = await fetch(url, { cache, signal: controller.signal });
+		if (!response.ok) {
+			try {
+				await response.body?.cancel();
+			} catch {
+				// Ignore body cancellation errors on failed responses.
+			}
+			return { ok: false, status: response.status, body: new ArrayBuffer(0) };
+		}
+		const body = await response.arrayBuffer();
+		return { ok: true, status: response.status, body };
+	} catch (error) {
+		if (parentSignal?.aborted) throw abortError();
+		if (timedOut) {
+			throw new TerrainFetchError(`Timed out after ${timeoutMs} ms`, true);
+		}
+		const message = errorMessage(error);
+		throw new TerrainFetchError(message || 'Network request failed', true);
+	} finally {
+		clearTimeout(timer);
+		parentSignal?.removeEventListener('abort', onParentAbort);
+	}
+}
+
+async function fetchTerrariumTileTask(
+	key: string,
+	revision: number,
+	signal?: AbortSignal,
+): Promise<Uint8Array> {
+	await waitForTileRetry(key, signal);
+	if (signal?.aborted) throw abortError();
+	const url = `${TERRARIUM_URL}/${key}.png`;
+	let lastError: TerrainFetchError | null = null;
+	for (let attempt = 1; attempt <= 2; attempt++) {
+		const cache: RequestCache = attempt === 1 ? 'default' : 'reload';
+		try {
+			const response = await fetchTileWithTimeout(url, cache, signal, TILE_FETCH_TIMEOUT_MS);
+			if (!response.ok) {
+				throw new TerrainFetchError(
+					`HTTP ${response.status}`,
+					isTransientHttpStatus(response.status),
+					response.status,
+				);
+			}
+			const { heights: data } = await decodeTerrariumTile(response.body);
+			if (tileCache.size >= MAX_CACHED_TILES) {
+				const oldest = tileCache.keys().next().value;
+				if (oldest !== undefined) tileCache.delete(oldest);
+			}
+			tileCache.set(key, data);
+			tileRetryState.delete(key);
+			return data;
+		} catch (error) {
+			if (signal?.aborted || isAbortError(error)) throw abortError();
+			if (error instanceof TerrainFetchError) {
+				console.warn(
+					`[terrain] tile ${key} attempt ${attempt} cache=${cache} rev=${revision}: ${error.message}`,
+				);
+				if (error.retryable && attempt === 1) {
+					lastError = error;
+					continue;
+				}
+				if (error.retryable) recordTileFailure(key);
+				throw error;
+			}
+			const reason = errorMessage(error);
+			console.warn(
+				`[terrain] tile ${key} attempt ${attempt} cache=${cache} rev=${revision}: ${reason}`,
+			);
+			throw error instanceof Error ? error : new Error(reason);
+		}
+	}
+	throw lastError ?? new TerrainFetchError('Terrain tile failed', true);
 }
 
 /** Exact approved EPSG:4326 registration for BIG world coordinates. */
@@ -212,6 +407,7 @@ export function fetchTerrariumTile(
 	x: number,
 	y: number,
 	signal?: AbortSignal,
+	revision = 0,
 ): Promise<Uint8Array> {
 	const key = `${z}/${x}/${y}`;
 	const cached = tileCache.get(key);
@@ -221,21 +417,19 @@ export function fetchTerrariumTile(
 		return Promise.resolve(cached);
 	}
 	const pending = pendingTiles.get(key);
-	if (pending) return pending;
+	if (pending && pending.signal === signal && !pending.signal?.aborted) {
+		return pending.promise;
+	}
+	if (signal?.aborted) return Promise.reject(abortError());
 
-	const task = (async () => {
-		const response = await fetch(`${TERRARIUM_URL}/${key}.png`, { signal });
-		if (!response.ok) throw new Error(`Terrain tile ${key} failed (${response.status})`);
-		const { heights: data } = await decodeTerrariumTile(await response.arrayBuffer());
-		if (tileCache.size >= MAX_CACHED_TILES) {
-			const oldest = tileCache.keys().next().value;
-			if (oldest !== undefined) tileCache.delete(oldest);
-		}
-		tileCache.set(key, data);
-		return data;
-	})();
-	pendingTiles.set(key, task);
-	return task.finally(() => pendingTiles.delete(key));
+	const promise = fetchTerrariumTileTask(key, revision, signal);
+	const entry: PendingTile = { promise, signal };
+	pendingTiles.set(key, entry);
+	const cleanup = () => {
+		if (pendingTiles.get(key) === entry) pendingTiles.delete(key);
+	};
+	void promise.then(cleanup, cleanup);
+	return promise;
 }
 
 function mercatorV(lat: number): number {
@@ -295,14 +489,21 @@ export async function fetchTerrariumDetail(
 	if (queue.length > MAX_TILE_BUDGET) return null;
 
 	const tiles = new Map<number, Uint8Array>();
+	const revision = job.revision ?? 0;
+	let failed = false;
 	let cursor = 0;
 	async function run(): Promise<void> {
-		while (!signal?.aborted) {
+		while (!failed && !signal?.aborted) {
 			const index = cursor++;
 			if (index >= queue.length) return;
 			const [x, y] = queue[index];
-			const data = await fetchTerrariumTile(z, x, y, signal);
-			tiles.set(y * 10000 + x, data);
+			try {
+				const data = await fetchTerrariumTile(z, x, y, signal, revision);
+				tiles.set(y * 10000 + x, data);
+			} catch (error) {
+				failed = true;
+				throw error;
+			}
 		}
 	}
 	await Promise.all(Array.from({ length: Math.min(5, queue.length) }, run));

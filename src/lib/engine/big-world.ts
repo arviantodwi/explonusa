@@ -58,3 +58,43 @@ export function rectContains(outer: Rect, inner: Rect, epsilon = 0.001): boolean
 		outer[1] + outer[3] >= inner[1] + inner[3] - epsilon
 	);
 }
+
+/** Positive-area intersection of two CPU/GL rects; zero-size when disjoint. */
+export function intersectRects(a: Rect, b: Rect): Rect {
+	const left = Math.max(a[0], b[0]);
+	const top = Math.max(a[1], b[1]);
+	const right = Math.min(a[0] + a[2], b[0] + b[2]);
+	const bottom = Math.min(a[1] + a[3], b[1] + b[3]);
+	return [left, top, Math.max(0, right - left), Math.max(0, bottom - top)];
+}
+
+/** Shrink a rect by `margin` on every side (clamped to zero size). */
+export function insetRect(rect: Rect, margin: number): Rect {
+	return [
+		rect[0] + margin,
+		rect[1] + margin,
+		Math.max(0, rect[2] - margin * 2),
+		Math.max(0, rect[3] - margin * 2),
+	];
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+	const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+	return t * t * (3 - 2 * t);
+}
+
+/**
+ * Shader sampling footprint margin for a local terrain crop. Mirrors the
+ * approved zoom-relief `localLand` local band kernel: stepSize = step *
+ * footprint with footprint = mix(1.23, 0.47, smoothstep(0.025, 0.125, step)) +
+ * 0.17 * smoothstep(0.16, 0.75, step), and the widest symmetric band sample
+ * offset is 15 * stepSize. Used to inset the valid local terrain rect so a
+ * clamped crop edge is never sampled. Deliberately excludes the much larger
+ * horizon-occlusion exposure march, which would exceed the approved 5.5%
+ * padding at rest and alter the approved steady look.
+ */
+export function terrainSamplingRadius(step: number): number {
+	const footprint =
+		1.23 + (0.47 - 1.23) * smoothstep(0.025, 0.125, step) + 0.17 * smoothstep(0.16, 0.75, step);
+	return 15 * step * footprint;
+}

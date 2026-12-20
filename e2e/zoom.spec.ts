@@ -83,6 +83,43 @@ async function setQaCamera(page: Page, camera: QaCamera): Promise<void> {
 	);
 }
 
+async function setQ4Camera(page: Page, camera: { x: number; y: number; z: number }): Promise<void> {
+	await page.evaluate((value) => {
+		const map = (
+			window as unknown as {
+				__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+			}
+		).__explonusaMap;
+		map.flyToCamera(value, 0);
+	}, camera);
+}
+
+/** Fail the first requested tile URL a bounded number of times with HTTP 503. */
+async function stubFirstTileFailures(
+	page: Page,
+	maxFailures: number,
+): Promise<{ counts: Map<string, number>; firstUrl: () => string }> {
+	const body = terrariumTilePng();
+	const counts = new Map<string, number>();
+	let firstUrl = '';
+	await page.route('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**', async (route) => {
+		const url = route.request().url();
+		const count = (counts.get(url) ?? 0) + 1;
+		counts.set(url, count);
+		if (!firstUrl) firstUrl = url;
+		if (url === firstUrl && count <= maxFailures) {
+			await route.fulfill({
+				status: 503,
+				contentType: 'text/plain',
+				body: 'temporarily unavailable',
+			});
+			return;
+		}
+		await route.fulfill({ status: 200, contentType: 'image/png', body });
+	});
+	return { counts, firstUrl: () => firstUrl };
+}
+
 async function waitQaCameraField(page: Page, camera: QaCamera, timeout = 35_000) {
 	const cx = camera.L + camera.w / 2;
 	const cy = camera.T + camera.h / 2;
@@ -909,6 +946,393 @@ test.describe('Live zoom worker and terrain', () => {
 		await page.mouse.click(picks.ocean?.x ?? 120, picks.ocean?.y ?? 120);
 		await page.waitForTimeout(400);
 		expect((await attrs(page))['data-camera']).toBe(cameraBefore);
+		expect(errors).toEqual([]);
+	});
+});
+
+test.describe('Fixed-zoom pan continuity and terrain recovery', () => {
+	test.use({
+		viewport: { width: 1600, height: 960 },
+		deviceScaleFactor: 1,
+		reducedMotion: 'reduce',
+	});
+
+	const Z9_CAMERA = { x: 625, y: 373, z: 16.95 };
+	const PAN_CAMERA = { x: 625, y: 373, z: 29.19 };
+	const PAN_CAMERA_STRING = '625.0000,373.0000,29.1900';
+
+	test('stationary z9 recovery after a transient tile failure keeps one mask rebuild', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const stub = await stubFirstTileFailures(page, 2);
+		await openExplore(page, { terrains: 'none' });
+		await setQ4Camera(page, Z9_CAMERA);
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.0000,16.9500' &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '' &&
+				data['data-detail-accepted'] === '1' &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			40_000,
+		);
+		expect(values['data-field-requested']).toBe('1');
+		expect(values['data-field-accepted']).toBe('1');
+		const failingUrl = stub.firstUrl();
+		expect(failingUrl).not.toBe('');
+		expect(stub.counts.get(failingUrl)).toBeGreaterThanOrEqual(3);
+		expect(errors).toEqual([]);
+	});
+
+	test('permanent tile failure stays bounded on mid relief without spinning', async ({ page }) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const stub = await stubFirstTileFailures(page, Number.POSITIVE_INFINITY);
+		await openExplore(page, { terrains: 'none' });
+		await setQ4Camera(page, Z9_CAMERA);
+		const initial = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.0000,16.9500' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'mid' &&
+				data['data-terrain-z'] === '7' &&
+				data['data-terrain-step'] === '1.000000' &&
+				data['data-terrain-error'] !== '' &&
+				data['data-detail-accepted'] === '0',
+			40_000,
+		);
+		expect(initial['data-field-requested']).toBe('1');
+		expect(initial['data-field-accepted']).toBe('1');
+		expect(initial['data-definition']).toBe('1.0000000');
+		const failingUrl = stub.firstUrl();
+		expect(failingUrl).not.toBe('');
+		const initialFailures = stub.counts.get(failingUrl) ?? 0;
+		await page.waitForTimeout(4600);
+		const boundedRequests = stub.counts.get(failingUrl) ?? 0;
+		expect(boundedRequests).toBeGreaterThan(initialFailures);
+		expect(boundedRequests).toBeLessThanOrEqual(10);
+		await page.waitForTimeout(850);
+		expect(stub.counts.get(failingUrl) ?? 0).toBe(boundedRequests);
+		const values = await attrs(page);
+		expect(values['data-terrain-source']).toBe('mid');
+		expect(values['data-terrain-z']).toBe('7');
+		expect(values['data-terrain-step']).toBe('1.000000');
+		expect(values['data-field-source']).toBe('worker');
+		expect(values['data-terrain-error']).not.toBe('');
+		expect(values['data-detail-accepted']).toBe('0');
+		expect(values['data-field-requested']).toBe('1');
+		expect(values['data-field-accepted']).toBe('1');
+		expect(errors).toEqual([]);
+	});
+
+	test('terrain-only retry survives a pointer drag and release on the same field', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await stubFirstTileFailures(page, 2);
+		await openExplore(page, { terrains: 'none' });
+		await setQ4Camera(page, Z9_CAMERA);
+		await page.waitForFunction(
+			() => {
+				const node = document.querySelector('main.explore');
+				return (
+					node?.getAttribute('data-field-accepted') === '1' &&
+					node?.getAttribute('data-terrain-error') !== ''
+				);
+			},
+			undefined,
+			{ timeout: 40_000, polling: 10 },
+		);
+		// A tiny drag stays inside the accepted field coverage; the bounded
+		// terrain-only retry must not be cancelled by pointer/drag/release.
+		await page.mouse.move(800, 480);
+		await page.mouse.down();
+		await page.mouse.move(806, 480, { steps: 2 });
+		await page.mouse.up();
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '' &&
+				data['data-detail-accepted'] === '1' &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			40_000,
+		);
+		expect(values['data-field-requested']).toBe('1');
+		expect(values['data-field-accepted']).toBe('1');
+		expect(errors).toEqual([]);
+	});
+
+	test('fixed-zoom pan keeps partial local terrain across crop edges and refills', async ({
+		page,
+	}) => {
+		test.setTimeout(150_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQ4Camera(page, PAN_CAMERA);
+		const initial = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === PAN_CAMERA_STRING &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000' &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			45_000,
+		);
+		const baseRequested = Number(initial['data-field-requested']);
+
+		// Tiny pan (>5 px drag threshold) inside valid coverage must not refill.
+		await page.mouse.move(800, 480);
+		await page.mouse.down();
+		await page.mouse.move(807, 480, { steps: 2 });
+		await page.mouse.up();
+		await page.waitForTimeout(450);
+		const tiny = await attrs(page);
+		expect(Number(tiny['data-field-requested'])).toBe(baseRequested);
+		expect(tiny['data-terrain-source']).toBe('local');
+		expect(tiny['data-field-source']).toBe('worker');
+		await setQ4Camera(page, PAN_CAMERA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === PAN_CAMERA_STRING &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-source'] === 'worker',
+			20_000,
+		);
+		await page.waitForTimeout(250);
+		const beforeH = await attrs(page);
+		expect(Number(beforeH['data-field-requested'])).toBe(baseRequested);
+		const beforeHRequested = Number(beforeH['data-field-requested']);
+		const beforeHFieldRev = Number(beforeH['data-field-revision']);
+		const beforeHDetail = Number(beforeH['data-detail-accepted']);
+
+		// Horizontal drag across the padded crop edge (+87 then +89 px).
+		await page.mouse.move(660, 415);
+		await page.mouse.down();
+		await page.mouse.move(747, 415, { steps: 4 });
+		await page.waitForTimeout(120);
+		const at87 = await attrs(page);
+		expect(at87['data-terrain-source']).toBe('local');
+		expect(at87['data-field-source']).toBe('worker');
+		expect(at87['data-terrain-z']).toBe('10');
+		expect(at87['data-terrain-step']).toBe('0.125000');
+		await page.mouse.move(749, 415, { steps: 1 });
+		const heldH = await waitForAttrs(
+			page,
+			(data) =>
+				Number(data['data-field-requested']) > beforeHRequested &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000',
+			15_000,
+		);
+		const heldHCamera = heldH['data-camera'];
+		expect(heldHCamera).not.toBe(PAN_CAMERA_STRING);
+		await page.mouse.up();
+		const settledH = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === heldHCamera &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000' &&
+				Number(data['data-field-revision']) > beforeHFieldRev &&
+				Number(data['data-detail-accepted']) > beforeHDetail &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			45_000,
+		);
+		expect(Number(settledH['data-field-requested'])).toBeGreaterThan(beforeHRequested);
+
+		// Vertical drag across the padded crop edge (+52 then +54 px).
+		const beforeV = await attrs(page);
+		const beforeVRequested = Number(beforeV['data-field-requested']);
+		const beforeVFieldRev = Number(beforeV['data-field-revision']);
+		const beforeVDetail = Number(beforeV['data-detail-accepted']);
+		await page.mouse.move(800, 430);
+		await page.mouse.down();
+		await page.mouse.move(800, 482, { steps: 4 });
+		await page.waitForTimeout(120);
+		const at52 = await attrs(page);
+		expect(at52['data-terrain-source']).toBe('local');
+		expect(at52['data-field-source']).toBe('worker');
+		expect(at52['data-terrain-z']).toBe('10');
+		expect(at52['data-terrain-step']).toBe('0.125000');
+		await page.mouse.move(800, 484, { steps: 1 });
+		const heldV = await waitForAttrs(
+			page,
+			(data) =>
+				Number(data['data-field-requested']) > beforeVRequested &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000',
+			15_000,
+		);
+		const heldVCamera = heldV['data-camera'];
+		await page.mouse.up();
+		const settledV = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === heldVCamera &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000' &&
+				Number(data['data-field-revision']) > beforeVFieldRev &&
+				Number(data['data-detail-accepted']) > beforeVDetail &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			45_000,
+		);
+		expect(Number(settledV['data-field-requested'])).toBeGreaterThan(beforeVRequested);
+
+		// Long drag more than one viewport and reverse settles local with no spin.
+		const beforeLong = await attrs(page);
+		const beforeLongFieldRev = Number(beforeLong['data-field-revision']);
+		const beforeLongDetail = Number(beforeLong['data-detail-accepted']);
+		await page.mouse.move(1200, 480);
+		await page.mouse.down();
+		await page.mouse.move(-500, 480, { steps: 4 });
+		await page.waitForTimeout(80);
+		await page.mouse.move(900, 480, { steps: 4 });
+		await page.waitForTimeout(80);
+		const heldLong = await attrs(page);
+		const longCamera = heldLong['data-camera'];
+		await page.mouse.up();
+		const settledLong = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === longCamera &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000' &&
+				Number(data['data-field-revision']) > beforeLongFieldRev &&
+				Number(data['data-detail-accepted']) > beforeLongDetail &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			45_000,
+		);
+		const longRequests = Number(settledLong['data-field-requested']);
+		await page.waitForTimeout(650);
+		expect(Number((await attrs(page))['data-field-requested'])).toBe(longRequests);
+		expect(errors).toEqual([]);
+	});
+
+	test('rapid navigation under slow tiles aborts shared fetches and accepts only the latest field', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const body = terrariumTilePng();
+		const tileUrls = new Map<string, number>();
+		await page.route(
+			'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**',
+			async (route) => {
+				const url = route.request().url();
+				tileUrls.set(url, (tileUrls.get(url) ?? 0) + 1);
+				await new Promise((resolve) => setTimeout(resolve, 1300));
+				try {
+					await route.fulfill({ status: 200, contentType: 'image/png', body });
+				} catch {
+					// The worker aborted this shared tile fetch after a newer job started.
+				}
+			},
+		);
+		await openExplore(page, { terrains: 'none' });
+		const camA = { x: 625, y: 373.1667, z: 8 };
+		const camB = { x: 700, y: 373.1667, z: 8 };
+		await setQ4Camera(page, camA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.1667,8.0000' &&
+				Number(data['data-field-requested']) >= 1 &&
+				Number(data['data-field-accepted']) >= 1,
+			20_000,
+		);
+		// Let the first field reach tile fetching so later requests abort a shared tile.
+		await expect.poll(() => tileUrls.size, { timeout: 20_000 }).toBeGreaterThan(0);
+		await setQ4Camera(page, camB);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '700.0000,373.1667,8.0000' &&
+				Number(data['data-field-requested']) >= 2 &&
+				Number(data['data-field-accepted']) >= 2,
+			30_000,
+		);
+		await setQ4Camera(page, camA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.1667,8.0000' &&
+				Number(data['data-field-requested']) >= 3 &&
+				Number(data['data-field-accepted']) >= 3,
+			30_000,
+		);
+		await setQ4Camera(page, camB);
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '700.0000,373.1667,8.0000' &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] === '706.800,303.080,266.400,159.840' &&
+				data['data-field-z'] === '8.0000' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '8' &&
+				data['data-terrain-step'] === '0.500000' &&
+				data['data-terrain-error'] === '' &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false' &&
+				Number(data['data-field-requested']) >= 4 &&
+				Number(data['data-field-accepted']) >= 4,
+			60_000,
+		);
+		expect(Number(values['data-field-accepted'])).toBeGreaterThanOrEqual(4);
+		expect(Array.from(tileUrls.values()).some((count) => count > 0)).toBe(true);
+		expect(Array.from(tileUrls.values()).some((count) => count > 1)).toBe(true);
+		// Reduced-motion snap back to Fit still uses responsive home.
+		await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+				}
+			).__explonusaMap;
+			map.flyToCamera({ x: 800, y: 480, z: 1 }, 500);
+		});
+		const fit = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-zoom-mode'] === 'responsive' &&
+				data['data-field-source'] === 'home' &&
+				data['data-camera'] === '800.0000,480.0000,1.0000',
+			10_000,
+		);
+		expect(fit['data-definition']).toBe('0.0000000');
 		expect(errors).toEqual([]);
 	});
 });

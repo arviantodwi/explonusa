@@ -4,6 +4,7 @@ import zoomReliefSource from './shaders/indonesia-big-2026-zoom-relief.glsl?raw'
 import zoomTideSource from './shaders/indonesia-big-2026-zoom-tide.glsl?raw';
 import displaySource from './shaders/display.glsl?raw';
 import type { Rect, RegionHit } from './camera';
+import { intersectRects } from './big-world';
 
 export const MAX_BUFFER_EDGE = 3840;
 export const MAX_BUFFER_PIXELS = 3840 * 2160;
@@ -20,6 +21,16 @@ export interface SceneUniforms {
 	mouseY: number;
 }
 
+export interface ZoomReliefTerrainLayer {
+	kind: 'overview' | 'mid' | 'local';
+	revision: number;
+	cropGl: Rect;
+	step: number;
+	definition: number;
+	/** Optional world GL rect; pixels outside view ∩ clipGl are scissored out. */
+	clipGl?: Rect;
+}
+
 export interface ZoomReliefState {
 	/** Camera rect in BIG CPU top-left coordinates. */
 	viewCpu: Rect;
@@ -29,21 +40,23 @@ export interface ZoomReliefState {
 	zoom: number;
 	factor: number;
 	fieldRevision: number;
-	terrainKind: 'overview' | 'mid' | 'local';
-	terrainRevision: number;
-	cropGl: Rect;
-	step: number;
-	definition: number;
+	terrains: ZoomReliefTerrainLayer[];
 }
 
-export interface ZoomTideState {
-	viewGl: Rect;
+export interface ZoomTideFieldLayer {
 	atlasGl: Rect;
-	zoom: number;
 	factor: number;
 	fieldRevision: number;
 	fieldWidth: number;
 	fieldHeight: number;
+	/** Optional world GL rect; pixels outside view ∩ clipGl are scissored out. */
+	clipGl?: Rect;
+}
+
+export interface ZoomTideState {
+	viewGl: Rect;
+	zoom: number;
+	fields: ZoomTideFieldLayer[];
 	time: number;
 	mouseX: number;
 	mouseY: number;
@@ -559,6 +572,32 @@ export class ReliefRenderer {
 		this.gl.drawArrays(this.gl.TRIANGLES, 0, 3);
 	}
 
+	/**
+	 * Convert a world GL clip rect into framebuffer pixel scissor bounds for
+	 * view ∩ clipGl (floor/ceil, clamped to the target). `null` means no clip,
+	 * `'empty'` means the scissored layer covers no pixels and is skipped.
+	 */
+	private scissorForClip(
+		viewGl: Rect,
+		clipGl: Rect | undefined,
+	): { x: number; y: number; width: number; height: number } | 'empty' | null {
+		if (!clipGl) return null;
+		const overlap = intersectRects(viewGl, clipGl);
+		if (overlap[2] <= 0 || overlap[3] <= 0 || viewGl[2] <= 0 || viewGl[3] <= 0) return 'empty';
+		const x0 = ((overlap[0] - viewGl[0]) / viewGl[2]) * this.targetWidth;
+		const x1 = ((overlap[0] + overlap[2] - viewGl[0]) / viewGl[2]) * this.targetWidth;
+		const y0 = ((overlap[1] - viewGl[1]) / viewGl[3]) * this.targetHeight;
+		const y1 = ((overlap[1] + overlap[3] - viewGl[1]) / viewGl[3]) * this.targetHeight;
+		const left = Math.max(0, Math.min(this.targetWidth, Math.floor(Math.min(x0, x1))));
+		const right = Math.max(0, Math.min(this.targetWidth, Math.ceil(Math.max(x0, x1))));
+		const bottom = Math.max(0, Math.min(this.targetHeight, Math.floor(Math.min(y0, y1))));
+		const top = Math.max(0, Math.min(this.targetHeight, Math.ceil(Math.max(y0, y1))));
+		const width = right - left;
+		const height = top - bottom;
+		if (width <= 0 || height <= 0) return 'empty';
+		return { x: left, y: bottom, width, height };
+	}
+
 	renderRelief(): void {
 		if (
 			!this.textures ||
@@ -646,16 +685,6 @@ export class ReliefRenderer {
 		const gl = this.gl;
 		const field = this.fieldTextures(state.fieldRevision);
 		const shore = field ? field.shore : this.textures.boundaries;
-		let terrain: WebGLTexture = this.textures.overview;
-		if (state.terrainKind === 'local') {
-			if (this.localTerrain && this.localTerrain.revision === state.terrainRevision) {
-				terrain = this.localTerrain.texture;
-			} else if (this.midRelief) {
-				terrain = this.midRelief;
-			}
-		} else if (state.terrainKind === 'mid' && this.midRelief) {
-			terrain = this.midRelief;
-		}
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.content.framebuffer);
 		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.zoomRelief);
@@ -663,13 +692,11 @@ export class ReliefRenderer {
 		this.bindTexture(1, this.textures.coverage);
 		this.bindTexture(2, this.textures.wings);
 		this.bindTexture(3, shore);
-		this.bindTexture(4, terrain);
 		this.bindTexture(5, this.verticalContext ?? this.textures.wings);
 		this.uniform1i(u, 'overview', 0);
 		this.uniform1i(u, 'coverage', 1);
 		this.uniform1i(u, 'wings', 2);
 		this.uniform1i(u, 'shore', 3);
-		this.uniform1i(u, 'terrain', 4);
 		this.uniform1i(u, 'caps', 5);
 		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
 		this.uniform1f(u, 'context', 1);
@@ -678,12 +705,36 @@ export class ReliefRenderer {
 		this.uniform1f(u, 'detail', 1.1);
 		this.uniform4f(u, 'view', ...state.viewGl);
 		this.uniform4f(u, 'atlas', ...state.atlasGl);
-		this.uniform4f(u, 'crop', ...state.cropGl);
 		this.uniform1f(u, 'zoom', state.zoom);
 		this.uniform1f(u, 'factor', state.factor);
-		this.uniform1f(u, 'step', state.step);
-		this.uniform1f(u, 'definition', state.definition);
-		this.drawTriangle();
+		gl.disable(gl.SCISSOR_TEST);
+		for (const layer of state.terrains) {
+			const scissor = this.scissorForClip(state.viewGl, layer.clipGl);
+			if (scissor === 'empty') continue;
+			let terrain: WebGLTexture = this.textures.overview;
+			if (layer.kind === 'local') {
+				if (this.localTerrain && this.localTerrain.revision === layer.revision) {
+					terrain = this.localTerrain.texture;
+				} else if (this.midRelief) {
+					terrain = this.midRelief;
+				}
+			} else if (layer.kind === 'mid' && this.midRelief) {
+				terrain = this.midRelief;
+			}
+			this.bindTexture(4, terrain);
+			this.uniform1i(u, 'terrain', 4);
+			this.uniform4f(u, 'crop', ...layer.cropGl);
+			this.uniform1f(u, 'step', layer.step);
+			this.uniform1f(u, 'definition', layer.definition);
+			if (scissor) {
+				gl.enable(gl.SCISSOR_TEST);
+				gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
+			} else {
+				gl.disable(gl.SCISSOR_TEST);
+			}
+			this.drawTriangle();
+		}
+		gl.disable(gl.SCISSOR_TEST);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		this.passDirty = false;
 	}
@@ -700,22 +751,13 @@ export class ReliefRenderer {
 			return;
 		}
 		const gl = this.gl;
-		const field = this.fieldTextures(state.fieldRevision);
-		const index = field ? field.index : this.textures.index;
-		const shore = field ? field.shore : this.textures.boundaries;
-		const fieldW = field ? field.w : 3840;
-		const fieldH = field ? field.h : 2304;
 		const priorTexture = state.usePrior && this.prior ? this.prior.texture : this.content.texture;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.framebuffer);
 		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.zoomTide);
 		this.bindTexture(0, this.content.texture);
-		this.bindTexture(1, index);
-		this.bindTexture(2, shore);
 		this.bindTexture(3, priorTexture);
 		this.uniform1i(u, 'content', 0);
-		this.uniform1i(u, 'index', 1);
-		this.uniform1i(u, 'shore', 2);
 		this.uniform1i(u, 'prior', 3);
 		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
 		this.uniform1f(u, 'time', state.time);
@@ -725,16 +767,37 @@ export class ReliefRenderer {
 		this.uniform1f(u, 'reveal', state.reveal);
 		this.uniform1f(u, 'amount', state.amount);
 		this.uniform4f(u, 'view', ...state.viewGl);
-		this.uniform4f(u, 'atlas', ...state.atlasGl);
 		this.uniform1f(u, 'zoom', state.zoom);
-		this.uniform1f(u, 'factor', state.factor);
-		this.uniform2f(u, 'size', fieldW, fieldH);
 		this.uniform4f(u, 'priorView', ...state.priorViewGl);
 		this.uniform1f(u, 'resolve', state.resolve);
 		this.uniform2f(u, 'old', state.oldRegion, state.oldIsland);
 		this.uniform1f(u, 'blend', state.blend);
 		this.uniform1f(u, 'still', state.still);
-		this.drawTriangle();
+		gl.disable(gl.SCISSOR_TEST);
+		for (const layer of state.fields) {
+			const scissor = this.scissorForClip(state.viewGl, layer.clipGl);
+			if (scissor === 'empty') continue;
+			const field = this.fieldTextures(layer.fieldRevision);
+			const index = field ? field.index : this.textures.index;
+			const shore = field ? field.shore : this.textures.boundaries;
+			const fieldW = field ? field.w : layer.fieldWidth;
+			const fieldH = field ? field.h : layer.fieldHeight;
+			this.bindTexture(1, index);
+			this.bindTexture(2, shore);
+			this.uniform1i(u, 'index', 1);
+			this.uniform1i(u, 'shore', 2);
+			this.uniform4f(u, 'atlas', ...layer.atlasGl);
+			this.uniform1f(u, 'factor', layer.factor);
+			this.uniform2f(u, 'size', fieldW, fieldH);
+			if (scissor) {
+				gl.enable(gl.SCISSOR_TEST);
+				gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
+			} else {
+				gl.disable(gl.SCISSOR_TEST);
+			}
+			this.drawTriangle();
+		}
+		gl.disable(gl.SCISSOR_TEST);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
 

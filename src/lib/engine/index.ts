@@ -8,6 +8,7 @@ import {
 	homeRect,
 	limitCamera,
 	MAX_ZOOM,
+	sameCamera,
 	screenToWorld,
 	viewForCamera,
 	worldToScreen,
@@ -20,13 +21,27 @@ import {
 import {
 	BIG_HOME_CPU,
 	cpuRectToGL,
+	insetRect,
+	intersectRects,
 	paddedFieldRect,
 	q4ToBigPoint,
 	rectContains,
+	terrainSamplingRadius,
 	viewRectBig,
 } from './big-world';
-import { type MaskFieldResult, type TerrainDetailResult, RefinementPipeline } from './refinement';
-import { MAX_BUFFER_EDGE, MAX_BUFFER_PIXELS, ReliefRenderer } from './renderer';
+import {
+	type MaskFieldJob,
+	type MaskFieldResult,
+	type TerrainDetailResult,
+	RefinementPipeline,
+} from './refinement';
+import {
+	MAX_BUFFER_EDGE,
+	MAX_BUFFER_PIXELS,
+	ReliefRenderer,
+	type ZoomReliefTerrainLayer,
+	type ZoomTideFieldLayer,
+} from './renderer';
 
 export type { Camera, Inset, MapView, Rect, RegionHit } from './camera';
 export {
@@ -122,6 +137,8 @@ interface FieldRecord {
 	w: number;
 	h: number;
 	z: number;
+	/** Camera zoom at which this field was requested/accepted. */
+	cameraZ: number;
 }
 
 interface LocalTerrainRecord {
@@ -131,7 +148,10 @@ interface LocalTerrainRecord {
 	w: number;
 	h: number;
 	step: number;
+	/** Terrain tile zoom (reported as terrainZ). */
 	z: number;
+	/** Camera zoom of the accepted field job that produced this terrain. */
+	cameraZ: number;
 }
 
 interface TerrainChoice {
@@ -147,6 +167,7 @@ interface TerrainChoice {
 const DEFAULT_FOCUS_INSET: Inset = { top: 92, right: 96, bottom: 112, left: 72 };
 const ZOOM_DEFINITION_START = 1.12;
 const ZOOM_DEFINITION_END = 5.6;
+const TERRAIN_RETRY_DELAYS_MS = [400, 900, 1800] as const;
 const HOME_FIELD_RECORD: FieldRecord = {
 	revision: 0,
 	source: 'home',
@@ -155,7 +176,31 @@ const HOME_FIELD_RECORD: FieldRecord = {
 	w: 3840,
 	h: 2304,
 	z: 1,
+	cameraZ: 1,
 };
+
+const REFINE_DELAY_MS = 110;
+const PARTIAL_ZOOM_EPSILON = 1e-4;
+
+function sameZoom(a: number, b: number): boolean {
+	return Math.abs(a - b) <= PARTIAL_ZOOM_EPSILON;
+}
+
+/** Plan rule for fixed-zoom panning: any positive valid overlap is retained. */
+function partialCoverageAllowed(bigView: Rect, rect: Rect): boolean {
+	const overlap = intersectRects(bigView, rect);
+	return overlap[2] > 0 && overlap[3] > 0;
+}
+
+function localTerrainValidRect(record: LocalTerrainRecord): Rect {
+	return insetRect(record.rectCpu, terrainSamplingRadius(record.step));
+}
+
+function pointInRect(rect: Rect, x: number, y: number): boolean {
+	const u = (x - rect[0]) / rect[2];
+	const v = (y - rect[1]) / rect[3];
+	return u >= 0 && u < 1 && v >= 0 && v < 1;
+}
 
 export function zoomDefinition(z: number): number {
 	const t = clamp(
@@ -216,16 +261,25 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let pipeline: RefinementPipeline | null = null;
 	let pendingRequestId = 0;
 	let pendingRequestKey = '';
-	let lastScheduledKey = '';
 	let requestEpoch = 0;
 	let cameraEpoch = 0;
 	let refineTimer: number | null = null;
+	let pendingRequestRect: Rect | null = null;
+	let pendingRequestCameraZ = 0;
+	let pendingRequestInFlight = false;
+	let forceRefill = false;
+	let prefetch: { id: number; target: Camera; rect: Rect; zoom: number } | null = null;
 	let currentField: FieldRecord = HOME_FIELD_RECORD;
 	let localTerrain: LocalTerrainRecord | null = null;
 	let midRequested = false;
 	let midReady = false;
 	let midFailed = false;
 	let terrainUnavailable = '';
+	let terrainStateRevision = 0;
+	let terrainState: 'idle' | 'pending' | 'ready' | 'failed' = 'idle';
+	let acceptedFieldJob: MaskFieldJob | null = null;
+	let terrainRetryTimer: number | null = null;
+	let terrainRetryCount = 0;
 	let workerError = '';
 	let workerRejected = 0;
 	let workerRestarts = 0;
@@ -268,23 +322,37 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function effectiveField(): FieldRecord {
 		if (camera.z <= ZOOM_DEFINITION_START) return HOME_FIELD_RECORD;
 		const big = viewRectBig(view);
-		if (currentField.source === 'worker' && rectContains(currentField.rectCpu, big)) {
-			return currentField;
+		if (currentField.source === 'worker') {
+			if (rectContains(currentField.rectCpu, big)) return currentField;
+			if (
+				sameZoom(currentField.cameraZ, camera.z) &&
+				partialCoverageAllowed(big, currentField.rectCpu)
+			) {
+				return currentField;
+			}
 		}
 		return HOME_FIELD_RECORD;
 	}
 
 	function chooseTerrain(bigView: Rect): TerrainChoice {
-		if (localTerrain && rectContains(localTerrain.rectCpu, bigView)) {
-			return {
-				kind: 'local',
-				revision: localTerrain.revision,
-				rectCpu: localTerrain.rectCpu,
-				rectGl: localTerrain.rectGl,
-				step: localTerrain.step,
-				definition: zoomDefinition(camera.z),
-				z: localTerrain.z,
-			};
+		if (localTerrain) {
+			const valid = localTerrainValidRect(localTerrain);
+			const contained = rectContains(valid, bigView);
+			const partial =
+				!contained &&
+				sameZoom(localTerrain.cameraZ, camera.z) &&
+				partialCoverageAllowed(bigView, valid);
+			if (contained || partial) {
+				return {
+					kind: 'local',
+					revision: localTerrain.revision,
+					rectCpu: localTerrain.rectCpu,
+					rectGl: localTerrain.rectGl,
+					step: localTerrain.step,
+					definition: zoomDefinition(camera.z),
+					z: localTerrain.z,
+				};
+			}
 		}
 		if (midReady) {
 			return {
@@ -306,6 +374,120 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			definition: 0,
 			z: 0,
 		};
+	}
+
+	function buildTerrainLayers(bigView: Rect, primary: TerrainChoice): ZoomReliefTerrainLayer[] {
+		if (primary.kind === 'local' && localTerrain) {
+			const valid = localTerrainValidRect(localTerrain);
+			const definition = zoomDefinition(camera.z);
+			if (rectContains(valid, bigView)) {
+				return [
+					{
+						kind: 'local',
+						revision: localTerrain.revision,
+						cropGl: localTerrain.rectGl,
+						step: localTerrain.step,
+						definition,
+					},
+				];
+			}
+			const coarse: ZoomReliefTerrainLayer = midReady
+				? {
+						kind: 'mid',
+						revision: 0,
+						cropGl: HOME_FIELD_RECORD.rectGl,
+						step: 1,
+						definition,
+					}
+				: {
+						kind: 'overview',
+						revision: 0,
+						cropGl: HOME_FIELD_RECORD.rectGl,
+						step: 1,
+						definition: 0,
+					};
+			return [
+				coarse,
+				{
+					kind: 'local',
+					revision: localTerrain.revision,
+					cropGl: localTerrain.rectGl,
+					step: localTerrain.step,
+					definition,
+					clipGl: cpuRectToGL(valid),
+				},
+			];
+		}
+		return [
+			{
+				kind: primary.kind,
+				revision: primary.revision,
+				cropGl: primary.rectGl,
+				step: primary.step,
+				definition: primary.definition,
+			},
+		];
+	}
+
+	function buildTideLayers(field: FieldRecord): ZoomTideFieldLayer[] {
+		if (field.source === 'worker') {
+			const big = viewRectBig(view);
+			if (rectContains(field.rectCpu, big)) {
+				return [
+					{
+						atlasGl: field.rectGl,
+						factor: camera.z / field.z,
+						fieldRevision: field.revision,
+						fieldWidth: field.w,
+						fieldHeight: field.h,
+					},
+				];
+			}
+			return [
+				{
+					atlasGl: HOME_FIELD_RECORD.rectGl,
+					factor: camera.z / HOME_FIELD_RECORD.z,
+					fieldRevision: 0,
+					fieldWidth: HOME_FIELD_RECORD.w,
+					fieldHeight: HOME_FIELD_RECORD.h,
+				},
+				{
+					atlasGl: field.rectGl,
+					factor: camera.z / field.z,
+					fieldRevision: field.revision,
+					fieldWidth: field.w,
+					fieldHeight: field.h,
+					clipGl: field.rectGl,
+				},
+			];
+		}
+		return [
+			{
+				atlasGl: HOME_FIELD_RECORD.rectGl,
+				factor: camera.z / HOME_FIELD_RECORD.z,
+				fieldRevision: 0,
+				fieldWidth: HOME_FIELD_RECORD.w,
+				fieldHeight: HOME_FIELD_RECORD.h,
+			},
+		];
+	}
+
+	function terrainLayersKey(layers: ZoomReliefTerrainLayer[]): string {
+		return layers
+			.map(
+				(layer) =>
+					`${layer.kind}:${layer.revision}:${layer.step}:${layer.definition.toFixed(7)}:${rectKey(layer.cropGl)}:${layer.clipGl ? rectKey(layer.clipGl) : '-'}`,
+			)
+			.join(';');
+	}
+
+	function tideLayersKey(layers: ZoomTideFieldLayer[]): string {
+		return layers
+			.map(
+				(layer) =>
+					`${rectKey(layer.atlasGl)}:${layer.factor.toFixed(5)}:${layer.fieldRevision}:${layer.fieldWidth}x${layer.fieldHeight}:${layer.clipGl ? rectKey(layer.clipGl) : '-'}`,
+			)
+			.join(';');
 	}
 
 	function emitView(): void {
@@ -391,9 +573,23 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function flightTo(target: Camera, ms: number): void {
 		if (destroyed) return;
+		prefetch = null;
+		clearRefineTimer();
+		cancelTerrainRetry();
 		const size = canvasSize();
 		const limited = limitCamera(target, size.width, size.height, maxZoom);
+		const targetView = viewForCamera(limited, size.width, size.height, maxZoom);
 		cameraEpoch++;
+		if (
+			pendingRequestInFlight &&
+			pendingRequestRect !== null &&
+			(limited.z <= ZOOM_DEFINITION_START ||
+				!sameZoom(pendingRequestCameraZ, limited.z) ||
+				!rectContains(pendingRequestRect, viewRectBig(targetView)))
+		) {
+			releasePendingRequest();
+			pendingRequestId = 0;
+		}
 		if (reduced || ms <= 0) {
 			camera = limited;
 			flight = null;
@@ -402,6 +598,16 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			return;
 		}
 		flight = { a: { ...camera }, b: limited, at: performance.now(), ms };
+		if (ready && renderer && limited.z > ZOOM_DEFINITION_START) {
+			startMidRelief();
+			const buffer = bufferSize(size.width, size.height);
+			if (buffer.width > 0 && buffer.height > 0) {
+				const fieldRect = paddedFieldRect(viewRectBig(targetView), 0.055);
+				const dims = fieldTargetSize(buffer.width, buffer.height);
+				const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${limited.z.toFixed(4)}`;
+				issueFieldRequest(fieldRect, limited.z, dims, key, limited);
+			}
+		}
 		requestFrame();
 	}
 
@@ -419,8 +625,19 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (refineTimer !== null) {
 			window.clearTimeout(refineTimer);
 			refineTimer = null;
-			lastScheduledKey = pendingRequestKey;
 		}
+	}
+
+	function clearTerrainRetryTimer(): void {
+		if (terrainRetryTimer !== null) {
+			window.clearTimeout(terrainRetryTimer);
+			terrainRetryTimer = null;
+		}
+	}
+
+	function cancelTerrainRetry(): void {
+		clearTerrainRetryTimer();
+		terrainRetryCount = 0;
 	}
 
 	function startMidRelief(): void {
@@ -446,15 +663,64 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			});
 	}
 
+	function prefetchStillValid(id: number): boolean {
+		if (!prefetch || prefetch.id !== id) return false;
+		if (flight) return sameCamera(flight.b, prefetch.target);
+		return sameCamera(camera, prefetch.target);
+	}
+
+	function releasePendingRequest(): void {
+		pendingRequestKey = '';
+		pendingRequestRect = null;
+		pendingRequestCameraZ = 0;
+		pendingRequestInFlight = false;
+	}
+
+	function releaseLatestPending(resultId: number): void {
+		if (resultId !== pendingRequestId) return;
+		releasePendingRequest();
+		pendingRequestId = 0;
+		if (prefetch && prefetch.id === resultId) prefetch = null;
+	}
+
+	function replyAccepted(current: number, replyRect: Rect): boolean {
+		if (current !== pendingRequestId) return false;
+		if (prefetchStillValid(current)) return true;
+		if (camera.z <= ZOOM_DEFINITION_START) return false;
+		if (!sameZoom(pendingRequestCameraZ, camera.z)) return false;
+		refreshView();
+		return rectContains(replyRect, viewRectBig(view));
+	}
+
+	function zoomCovered(bigView: Rect): boolean {
+		if (
+			pendingRequestInFlight &&
+			pendingRequestRect !== null &&
+			sameZoom(pendingRequestCameraZ, camera.z) &&
+			rectContains(pendingRequestRect, bigView)
+		) {
+			return true;
+		}
+		if (currentField.source !== 'worker') return false;
+		if (!sameZoom(currentField.cameraZ, camera.z)) return false;
+		if (!rectContains(currentField.rectCpu, bigView)) return false;
+		if (
+			localTerrain &&
+			sameZoom(localTerrain.cameraZ, camera.z) &&
+			rectContains(localTerrainValidRect(localTerrain), bigView)
+		) {
+			return true;
+		}
+		return (
+			terrainStateRevision === currentField.revision &&
+			(terrainState === 'pending' || terrainState === 'failed')
+		);
+	}
+
 	function handleMasks(result: MaskFieldResult): void {
 		if (destroyed || !renderer) return;
-		if (result.current !== pendingRequestId || requestEpoch !== cameraEpoch) {
-			if (result.current === pendingRequestId) {
-				// The latest request became stale because the camera moved. Release
-				// its key so returning to the same camera requests a fresh field.
-				pendingRequestKey = '';
-				lastScheduledKey = '';
-			}
+		if (!replyAccepted(result.current, result.view)) {
+			releaseLatestPending(result.current);
 			staleMaskReplies++;
 			requestFrame();
 			return;
@@ -468,9 +734,24 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			w: result.w,
 			h: result.h,
 			z: result.z,
+			cameraZ: result.z,
 		};
+		pendingRequestInFlight = false;
+		pendingRequestRect = null;
+		pendingRequestCameraZ = result.z;
 		fieldAcceptedCount++;
 		fieldArrivalPending = true;
+		cancelTerrainRetry();
+		terrainStateRevision = result.current;
+		terrainState = 'pending';
+		acceptedFieldJob = {
+			current: result.current,
+			view: [result.view[0], result.view[1], result.view[2], result.view[3]],
+			w: result.w,
+			h: result.h,
+			z: result.z,
+			density: result.density,
+		};
 		terrainUnavailable = '';
 		reliefDirty = true;
 		dirtyScene = true;
@@ -479,21 +760,31 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function handleDetail(result: TerrainDetailResult): void {
 		if (destroyed || !renderer) return;
-		if (
-			result.current !== pendingRequestId ||
-			requestEpoch !== cameraEpoch ||
-			currentField.source !== 'worker' ||
-			currentField.revision !== result.current
-		) {
+		if (!replyAccepted(result.current, result.view)) {
+			releaseLatestPending(result.current);
+			staleMaskReplies++;
+			requestFrame();
 			return;
 		}
+		if (currentField.source !== 'worker' || currentField.revision !== result.current) {
+			return;
+		}
+		cancelTerrainRetry();
+		terrainStateRevision = result.current;
+		terrainState = 'ready';
+		terrainUnavailable = '';
+		const cameraZ =
+			acceptedFieldJob && acceptedFieldJob.current === result.current
+				? acceptedFieldJob.z
+				: currentField.cameraZ;
 		// Avoid uploading an identical revision twice if the worker replies are replayed.
 		if (
-			renderer &&
 			localTerrain &&
 			localTerrain.revision === result.current &&
 			rectKey(localTerrain.rectCpu) === rectKey(result.view)
 		) {
+			localTerrain.cameraZ = cameraZ;
+			requestFrame();
 			return;
 		}
 		renderer.attachLocalTerrain(result.current, result.w, result.h, result.heightmap);
@@ -505,6 +796,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			h: result.h,
 			step: result.step,
 			z: result.z,
+			cameraZ,
 		};
 		detailAcceptedCount++;
 		localTerrainCount++;
@@ -514,24 +806,104 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		requestFrame();
 	}
 
+	function handleDetailUnavailable(
+		current: number,
+		detailView: Rect,
+		reason: string,
+		retryable: boolean,
+	): void {
+		if (destroyed || !renderer) return;
+		if (!replyAccepted(current, detailView)) {
+			releaseLatestPending(current);
+			staleMaskReplies++;
+			requestFrame();
+			return;
+		}
+		if (
+			currentField.source !== 'worker' ||
+			currentField.revision !== current ||
+			terrainStateRevision !== current ||
+			!acceptedFieldJob ||
+			acceptedFieldJob.current !== current ||
+			rectKey(acceptedFieldJob.view) !== rectKey(detailView) ||
+			rectKey(currentField.rectCpu) !== rectKey(detailView)
+		) {
+			return;
+		}
+		terrainState = 'failed';
+		terrainUnavailable = reason;
+		requestFrame();
+		if (!retryable) {
+			clearTerrainRetryTimer();
+			return;
+		}
+		if (terrainRetryTimer !== null) return;
+		if (terrainRetryCount >= TERRAIN_RETRY_DELAYS_MS.length) return;
+		const delay = TERRAIN_RETRY_DELAYS_MS[terrainRetryCount];
+		terrainRetryCount++;
+		const expectedEpoch = requestEpoch;
+		const expectedId = pendingRequestId;
+		const expectedKey = pendingRequestKey;
+		terrainRetryTimer = window.setTimeout(() => {
+			terrainRetryTimer = null;
+			if (destroyed || !renderer) return;
+			if (camera.z <= ZOOM_DEFINITION_START) return;
+			if (
+				expectedId !== pendingRequestId ||
+				expectedEpoch !== requestEpoch ||
+				expectedKey !== pendingRequestKey ||
+				currentField.source !== 'worker' ||
+				currentField.revision !== current ||
+				terrainStateRevision !== current ||
+				terrainState !== 'failed' ||
+				!acceptedFieldJob ||
+				acceptedFieldJob.current !== current ||
+				rectKey(acceptedFieldJob.view) !== rectKey(currentField.rectCpu)
+			) {
+				return;
+			}
+			const prefetchBypass = prefetchStillValid(current);
+			if (!prefetchBypass) {
+				refreshView();
+				const bigView = viewRectBig(view);
+				if (
+					!sameZoom(pendingRequestCameraZ, camera.z) ||
+					!sameZoom(currentField.cameraZ, camera.z) ||
+					!sameZoom(acceptedFieldJob.z, camera.z) ||
+					!rectContains(currentField.rectCpu, bigView)
+				) {
+					return;
+				}
+			}
+			const pipe = pipeline;
+			if (!pipe) return;
+			terrainState = 'pending';
+			try {
+				pipe.requestDetail({
+					...acceptedFieldJob,
+					view: [
+						acceptedFieldJob.view[0],
+						acceptedFieldJob.view[1],
+						acceptedFieldJob.view[2],
+						acceptedFieldJob.view[3],
+					],
+				});
+				requestFrame();
+			} catch (error) {
+				terrainState = 'failed';
+				workerError = error instanceof Error ? error.message : String(error);
+				requestFrame();
+			}
+		}, delay);
+	}
+
 	function ensurePipeline(): RefinementPipeline | null {
 		if (pipeline || destroyed) return pipeline;
 		try {
 			pipeline = new RefinementPipeline({
 				onMasks: handleMasks,
 				onDetail: handleDetail,
-				onDetailUnavailable: (current, _rect, reason) => {
-					if (
-						current !== pendingRequestId ||
-						requestEpoch !== cameraEpoch ||
-						currentField.source !== 'worker' ||
-						currentField.revision !== current
-					) {
-						return;
-					}
-					terrainUnavailable = reason;
-					requestFrame();
-				},
+				onDetailUnavailable: handleDetailUnavailable,
 				onStale: (rejected, restarts) => {
 					workerRejected = rejected;
 					workerRestarts = restarts;
@@ -549,43 +921,68 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		return pipeline;
 	}
 
-	function requestRefineNow(): void {
-		if (destroyed || !renderer || !ready) return;
-		if (camera.z <= ZOOM_DEFINITION_START || flight || drag) return;
-		const size = canvasSize();
-		if (!size.width || !size.height) return;
-		const buffer = bufferSize(size.width, size.height);
-		const bigView = viewRectBig(view);
-		const fieldRect = paddedFieldRect(bigView, 0.055);
-		const dims = fieldTargetSize(buffer.width, buffer.height);
-		const density = dims.w / (fieldRect[2] * camera.z);
-		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${camera.z.toFixed(4)}`;
-		if (key === pendingRequestKey) return;
+	function issueFieldRequest(
+		fieldRect: Rect,
+		cameraZoom: number,
+		dims: { w: number; h: number },
+		key: string,
+		prefetchTarget: Camera | null,
+	): boolean {
 		const pipe = ensurePipeline();
-		if (!pipe) return;
+		if (!pipe) return false;
+		cancelTerrainRetry();
+		const viewRect: Rect = [fieldRect[0], fieldRect[1], fieldRect[2], fieldRect[3]];
 		pendingRequestKey = key;
-		lastScheduledKey = key;
+		pendingRequestRect = [fieldRect[0], fieldRect[1], fieldRect[2], fieldRect[3]];
+		pendingRequestCameraZ = cameraZoom;
+		pendingRequestInFlight = true;
+		prefetch = null;
 		try {
+			const density = dims.w / (fieldRect[2] * cameraZoom);
 			const id = pipe.requestMasks({
-				view: fieldRect,
+				view: viewRect,
 				w: dims.w,
 				h: dims.h,
-				z: camera.z,
+				z: cameraZoom,
 				density,
 			});
 			pendingRequestId = id;
 			requestEpoch = cameraEpoch;
 			fieldRequestCount++;
+			if (prefetchTarget) {
+				prefetch = { id, target: { ...prefetchTarget }, rect: viewRect, zoom: cameraZoom };
+			}
+			forceRefill = false;
 			requestFrame();
+			return true;
 		} catch (error) {
+			releasePendingRequest();
 			workerError = error instanceof Error ? error.message : String(error);
+			return false;
 		}
 	}
 
+	function requestRefineNow(): void {
+		if (destroyed || !renderer || !ready) return;
+		if (camera.z <= ZOOM_DEFINITION_START || flight) return;
+		refreshView();
+		const size = canvasSize();
+		if (!size.width || !size.height) return;
+		const bigView = viewRectBig(view);
+		if (!forceRefill && zoomCovered(bigView)) return;
+		const buffer = bufferSize(size.width, size.height);
+		const fieldRect = paddedFieldRect(bigView, 0.055);
+		const dims = fieldTargetSize(buffer.width, buffer.height);
+		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${camera.z.toFixed(4)}`;
+		if (!forceRefill && key === pendingRequestKey) return;
+		issueFieldRequest(fieldRect, camera.z, dims, key, null);
+	}
+
 	/**
-	 * View-space refinement starts after motion settles. A new request supersedes
-	 * older replies and camera motion increments the epoch so stale replies are
-	 * rejected atomically.
+	 * Coverage-driven refinement: keeps the detailed field/local terrain while
+	 * it still covers the view, throttles ahead of the padded crop edge during
+	 * drags, and coalesces in-flight destination requests. Flights prefetch
+	 * their destination and suppress intermediate refills until landing.
 	 */
 	function scheduleRefinement(): void {
 		if (destroyed || !ready || !renderer) return;
@@ -594,23 +991,28 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			return;
 		}
 		startMidRelief();
-		if (flight || drag) {
+		if (flight) {
 			clearRefineTimer();
 			return;
 		}
 		const size = canvasSize();
 		if (!size.width || !size.height) return;
+		const bigView = viewRectBig(view);
+		const covered = zoomCovered(bigView);
+		if (covered && !forceRefill) {
+			clearRefineTimer();
+			return;
+		}
 		const buffer = bufferSize(size.width, size.height);
-		const fieldRect = paddedFieldRect(viewRectBig(view), 0.055);
+		const fieldRect = paddedFieldRect(bigView, 0.055);
 		const dims = fieldTargetSize(buffer.width, buffer.height);
 		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${camera.z.toFixed(4)}`;
-		if (key === pendingRequestKey || key === lastScheduledKey) return;
+		if (!forceRefill && key === pendingRequestKey) return;
 		if (refineTimer !== null) return;
-		lastScheduledKey = key;
 		refineTimer = window.setTimeout(() => {
 			refineTimer = null;
 			requestRefineNow();
-		}, 110);
+		}, REFINE_DELAY_MS);
 	}
 
 	function paint(now: number): void {
@@ -692,9 +1094,23 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			definition: 0,
 			z: 0,
 		};
+		let terrainLayers: ZoomReliefTerrainLayer[] = [
+			{
+				kind: 'overview',
+				revision: 0,
+				cropGl: HOME_FIELD_RECORD.rectGl,
+				step: 1,
+				definition: 0,
+			},
+		];
+		let tideLayers: ZoomTideFieldLayer[] = [];
+		let zoomSceneKey = '';
 		if (zoomMode) {
 			scheduleRefinement();
 			terrain = chooseTerrain(bigView);
+			terrainLayers = buildTerrainLayers(bigView, terrain);
+			tideLayers = buildTideLayers(field);
+			zoomSceneKey = `${rectKey(viewGl)}|${camera.z.toFixed(5)}|${tideLayersKey(tideLayers)}|${canvas.width}x${canvas.height}`;
 			if (lastMode !== 'zoom') {
 				reliefDirty = true;
 				lastZoomTerrainKey = null;
@@ -729,7 +1145,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				}
 				fieldArrivalPending = false;
 			}
-			const signature = `${canvas.width}x${canvas.height}|${rectKey(viewGl)}|${camera.z.toFixed(5)}|${(camera.z / field.z).toFixed(5)}|${field.revision}|${rectKey(field.rectGl)}|${terrain.kind}:${terrain.revision}:${terrain.step}:${terrain.definition.toFixed(7)}|${rectKey(terrain.rectGl)}`;
+			const signature = `${canvas.width}x${canvas.height}|${rectKey(viewGl)}|${camera.z.toFixed(5)}|${(camera.z / field.z).toFixed(5)}|${field.revision}|${rectKey(field.rectGl)}|${terrainLayersKey(terrainLayers)}`;
 			if (signature !== lastZoomReliefSignature) {
 				lastZoomReliefSignature = signature;
 				reliefDirty = true;
@@ -760,8 +1176,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const softwareThrottle = renderer.isSoftware ? 66 : 0;
 		let needsScene: boolean;
 		if (zoomMode) {
-			const sceneKey = `${rectKey(viewGl)}|${camera.z.toFixed(5)}|${(camera.z / field.z).toFixed(5)}|${field.revision}|${field.w}x${field.h}|${canvas.width}x${canvas.height}`;
-			const cameraChanged = sceneKey !== lastZoomSceneKey;
+			const cameraChanged = zoomSceneKey !== lastZoomSceneKey;
 			const resolveActive = priorState !== null && !reduced;
 			const animating = Boolean(active) && !reduced;
 			needsScene =
@@ -806,11 +1221,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 						zoom: camera.z,
 						factor: camera.z / field.z,
 						fieldRevision: field.source === 'worker' ? field.revision : 0,
-						terrainKind: terrain.kind,
-						terrainRevision: terrain.revision,
-						cropGl: terrain.rectGl,
-						step: terrain.step,
-						definition: terrain.definition,
+						terrains: terrainLayers,
 					});
 					haveZoomContent = true;
 					lastZoomViewGl = viewGl;
@@ -837,12 +1248,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				lastPriorActive = priorState !== null;
 				renderer.renderZoomTide({
 					viewGl,
-					atlasGl: field.rectGl,
 					zoom: camera.z,
-					factor: camera.z / field.z,
-					fieldRevision: field.source === 'worker' ? field.revision : 0,
-					fieldWidth: field.w,
-					fieldHeight: field.h,
+					fields: tideLayers,
 					time: reduced ? 1.78 : now / 1000,
 					mouseX,
 					mouseY,
@@ -858,7 +1265,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 					resolve,
 					usePrior,
 				});
-				lastZoomSceneKey = `${rectKey(viewGl)}|${camera.z.toFixed(5)}|${(camera.z / field.z).toFixed(5)}|${field.revision}|${field.w}x${field.h}|${canvas.width}x${canvas.height}`;
+				lastZoomSceneKey = zoomSceneKey;
 			} else {
 				if (reliefDirty || !responsiveContentValid) {
 					renderer.renderRelief();
@@ -908,7 +1315,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (!renderer) return options.pickFallback?.(worldXq4, worldYq4) ?? null;
 		refreshView();
 		const big = q4ToBigPoint(worldXq4, worldYq4);
-		const field = effectiveField();
+		const effective = effectiveField();
+		// Use one whole field per query point, never a blend: worker ids inside
+		// the retained worker rect, approved home ids everywhere else.
+		const field =
+			effective.source === 'worker' && pointInRect(effective.rectCpu, big.x, big.y)
+				? effective
+				: HOME_FIELD_RECORD;
 		const result = renderer.readIndexAt(
 			field.source === 'worker' ? field.revision : 0,
 			field.rectCpu,
@@ -967,6 +1380,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function onPointerDown(event: PointerEvent): void {
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
 		flight = null;
+		prefetch = null;
 		touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		try {
 			canvas.setPointerCapture(event.pointerId);
@@ -1073,6 +1487,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const size = canvasSize();
 		const atHome = camera.z <= 1.0001;
 		flight = null;
+		prefetch = null;
 		cameraEpoch++;
 		if (atHome) {
 			camera = { ...HOME_CAMERA };
@@ -1080,9 +1495,11 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			camera = limitCamera(camera, size.width, size.height, maxZoom);
 		}
 		refreshView();
-		pendingRequestKey = '';
-		lastScheduledKey = '';
+		releasePendingRequest();
+		pendingRequestId = 0;
+		forceRefill = true;
 		clearRefineTimer();
+		cancelTerrainRetry();
 		dirtyScene = true;
 		reliefDirty = true;
 		requestFrame();
@@ -1267,9 +1684,12 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			hover = null;
 			emitHover(null);
 			resetVisualState();
+			prefetch = null;
+			forceRefill = true;
+			releasePendingRequest();
+			pendingRequestId = 0;
 			clearRefineTimer();
-			pendingRequestKey = '';
-			lastScheduledKey = '';
+			cancelTerrainRetry();
 			const size = canvasSize();
 			flightTo(limitCamera(HOME_CAMERA, size.width, size.height, maxZoom), ms);
 		},
@@ -1279,7 +1699,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			ready = false;
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
+			prefetch = null;
+			releasePendingRequest();
 			clearRefineTimer();
+			cancelTerrainRetry();
 			detachListeners();
 			pipeline?.dispose();
 			pipeline = null;

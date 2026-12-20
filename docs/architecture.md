@@ -1,4 +1,4 @@
-<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
+<!-- verified against 943e345 on 2026-12-20 --> (uncommitted)
 
 # Architecture
 
@@ -80,7 +80,7 @@ Popovers use Bits UI `Popover` in `MapTools`, `MapPosition` and `CreditsButton`.
 
 ## Operational notes
 
-- Runtime network requests are same-origin static assets (JS/CSS/fonts/shaders/textures/photos) plus Mapzen Terrarium tile PNGs only when zoom crosses 1.12x and the live worker requests local DEM detail. At Fit/`z <= 1.12` no worker or tiles are fetched. The map never calls a backend or AI service. Playwright stubs Terrarium requests for determinism (`e2e/helpers.ts`), with one kept 28-tile Tana Toraja z8 fixture for the terrain smoothness regression; production builds ship no fixtures or dev hooks.
+- Runtime network requests are same-origin static assets (JS/CSS/fonts/shaders/textures/photos) plus Mapzen Terrarium tile PNGs only when zoom crosses 1.12x and the live worker requests local DEM detail. At Fit/`z <= 1.12` no worker or tiles are fetched. The map never calls a backend or AI service. Transient Terrarium fetch failures retry once with a cache reload, then record per-tile exponential backoff and a bounded terrain-only retry (`400/900/1800 ms`, max 3) without rebuilding masks; permanent failure remains on mid/overview without spinning or encoding missing tiles as zero. Partial fixed-zoom pans retain local elevation and worker masks wherever their valid overlap exists, drawing scissored multi-layer relief/tide and refilling ahead of the padded crop edge; animated flights prefetch their destination. Playwright stubs Terrarium requests for determinism (`e2e/helpers.ts`), with one kept 28-tile Tana Toraja z8 fixture for the terrain smoothness regression and synthetic 503 failure stubs for recovery/continuity tests; production builds ship no fixtures or dev hooks.
 - Only one Vite+ dev server can run for this project (`vite:command-lock`). Stop a manual `pnpm dev` before `pnpm test:e2e`, which starts its own server on port 4173.
 - `pnpm-workspace.yaml` holds the `engineStrict`, `minimumReleaseAgeExclude` (bits-ui 2.24.3), `overrides` for `vite`/`vitest` and `allowBuilds` settings that pnpm 12 writes. Do not remove the Vite core override.
 - SvelteKit sync runs on `prepare`. `.svelte-kit/` and `build/` are ignored; see `.gitignore` for test output, env files and editor/OS files.
@@ -88,7 +88,7 @@ Popovers use Bits UI `Popover` in `MapTools`, `MapPosition` and `CreditsButton`.
 ## Deferred or limited
 
 - No backend, accounts, server search or network AI. Saved/trips are local to the browser.
-- Zoom detail is wired from 1x to 160x: the responsive pair handles home/Fit/`z <= 1.12`; above 1.12x the approved zoom pair renders the camera view with live view-space worker masks and mid/local DEM terrain. Mid-relief z7 is lazy-loaded; Terrarium z8-z12 tiles stream under the 66-tile budget; missing tiles keep mid relief and a missing mid texture falls back to overview. The worker is imported through Vite `?worker&url` and stamps requests/replies with `ZOOM_WORKER_PROTOCOL`; mismatched replies are rejected and replayed once on a fresh worker URL, and connected dev tabs reload when the worker or its dependencies change. No tiles deeper than z12 are requested; see `docs/engine.md` for the full contract and limits.
+- Zoom detail is wired from 1x to 160x: the responsive pair handles home/Fit/`z <= 1.12`; above 1.12x the approved zoom pair renders the camera view with live view-space worker masks and mid/local DEM terrain. Mid-relief z7 is lazy-loaded; Terrarium z8-z12 tiles stream under the 66-tile budget; missing tiles retry with backoff and bounded terrain-only retry then keep mid/overview, and a missing mid texture falls back to overview. Fixed-zoom panning keeps partial local terrain/worker masks over positive valid overlap with scissored fallback layers and coverage-driven refill, while animated flights prefetch their destination. The worker is imported through Vite `?worker&url` and stamps protocol 2 requests/replies (`masks` and detail-only `detail`, `detailUnavailable.retryable`); mismatched replies are rejected and replayed once on a fresh worker URL, and connected dev tabs reload when the worker or its dependencies change. No tiles deeper than z12 are requested; see `docs/engine.md` for the full contract and limits.
 - Optional render-resolution downscaling during motion is not implemented; only the existing software-renderer pass-2 throttle remains.
 - Guide itineraries cover the curated places; they are not turn-by-turn routes or live data.
 - Deep links to routes other than `/` and `/explore` require host rewrite to `index.html`; the app itself uses client-side routing only.

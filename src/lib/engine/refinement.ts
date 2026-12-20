@@ -1,8 +1,13 @@
 import zoomWorkerUrl from './masks.worker.ts?worker&url';
 import type { Rect } from './camera';
-import { ZOOM_WORKER_PROTOCOL, type MaskFieldJob } from './zoom-protocol';
+import {
+	ZOOM_WORKER_PROTOCOL,
+	type DetailWorkerRequestMessage,
+	type MaskFieldJob,
+} from './zoom-protocol';
 import type {
 	MaskFieldResult,
+	MaskWorkerJobMessage,
 	MaskWorkerRequest,
 	MaskWorkerRequestMessage,
 	MaskWorkerResponse,
@@ -10,9 +15,12 @@ import type {
 } from './zoom-protocol';
 
 export type {
+	DetailWorkerRequestMessage,
 	MaskFieldJob,
 	MaskFieldResult,
+	MaskWorkerJobMessage,
 	MaskWorkerRequest,
+	MaskWorkerRequestMessage,
 	MaskWorkerResponse,
 	TerrainDetailResult,
 } from './zoom-protocol';
@@ -20,7 +28,7 @@ export type {
 export interface RefinementHandlers {
 	onMasks?: (result: MaskFieldResult) => void;
 	onDetail?: (result: TerrainDetailResult) => void;
-	onDetailUnavailable?: (current: number, view: Rect, reason: string) => void;
+	onDetailUnavailable?: (current: number, view: Rect, reason: string, retryable: boolean) => void;
 	/** A reply was rejected as stale; `restarts` is the number of fresh worker spawns so far. */
 	onStale?: (rejected: number, restarts: number) => void;
 	onError?: (error: Error) => void;
@@ -50,7 +58,7 @@ export class RefinementPipeline {
 	private disposed = false;
 	private restarts = 0;
 	private rejected = 0;
-	private latestJob: MaskWorkerRequestMessage | null = null;
+	private latestJob: MaskWorkerJobMessage | null = null;
 
 	constructor(private handlers: RefinementHandlers = {}) {
 		this.worker = this.spawn(0);
@@ -74,7 +82,12 @@ export class RefinementPipeline {
 			} else if (message.type === 'detail') {
 				this.handlers.onDetail?.(message);
 			} else if (message.type === 'detailUnavailable') {
-				this.handlers.onDetailUnavailable?.(message.current, message.view, message.reason);
+				this.handlers.onDetailUnavailable?.(
+					message.current,
+					message.view,
+					message.reason,
+					message.retryable,
+				);
 			} else if (message.type === 'error') {
 				this.handlers.onError?.(new Error(message.message));
 			}
@@ -127,6 +140,19 @@ export class RefinementPipeline {
 		this.latestJob = request;
 		this.worker.postMessage(request satisfies MaskWorkerRequest);
 		return current;
+	}
+
+	/** Request only the elevation detail crop for an already accepted field revision. */
+	requestDetail(job: MaskFieldJob): void {
+		if (this.disposed) throw new Error('Refinement pipeline has been disposed.');
+		if (!this.worker) throw new Error('Zoom worker is unavailable.');
+		const request: DetailWorkerRequestMessage = {
+			type: 'detail',
+			protocol: ZOOM_WORKER_PROTOCOL,
+			...job,
+		};
+		this.latestJob = request;
+		this.worker.postMessage(request satisfies MaskWorkerRequest);
 	}
 
 	dispose(): void {
