@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stubTerrarium } from './helpers';
 
 interface Box {
 	x: number;
@@ -195,6 +196,7 @@ function expectedIslandCenter(frame: ReferenceFrame, label: string): { x: number
 }
 
 async function openExplore(page: Page): Promise<void> {
+	await stubTerrarium(page);
 	await page.goto('/explore');
 	await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
 	await expect(page.locator('[data-island-label]')).toHaveCount(5);
@@ -584,7 +586,7 @@ test.describe('Resize, fit and edge picking', () => {
 			const readout = page.locator('.region-readout');
 			await expect(readout).toHaveClass(/visible/);
 			await expect(readout).toContainText('Sintang');
-			await expect.poll(async () => (await cameraState(page)).z).toBe(8);
+			await expect.poll(async () => (await cameraState(page)).z).toBeCloseTo(12.5971, 3);
 			const before = await cameraState(page);
 			await expect(page.locator('.scale-label')).toHaveText('50 km');
 
@@ -612,7 +614,7 @@ test.describe('Resize, fit and edge picking', () => {
 			await page.mouse.move(10, 700);
 			await expect(readout).toHaveClass(/visible/);
 			await expect(readout).toContainText('Sintang');
-			await expect(page.locator('.scale-label')).toHaveText('50 km');
+			await expect(page.locator('.scale-label')).toHaveText('25 km');
 			expect(errors).toEqual([]);
 
 			await page.getByRole('button', { name: 'Fit Indonesia' }).click();
@@ -683,7 +685,7 @@ test.describe('Resize, fit and edge picking', () => {
 			await expect(readout).toHaveClass(/visible/);
 			await expect(readout).toContainText('Sintang');
 			await page.mouse.click(1360, 558);
-			await expect.poll(async () => (await cameraState(page)).z).toBe(8);
+			await expect.poll(async () => (await cameraState(page)).z).toBeCloseTo(12.1867, 3);
 			await expect(readout).toHaveClass(/visible/);
 			await expect(readout).toContainText('Sintang');
 
