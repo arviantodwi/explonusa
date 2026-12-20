@@ -1,55 +1,66 @@
 ---
 name: map-engine
-description: Contract for the Explonusa WebGL map engine: approved shaders and textures, two-pass pipeline, uniforms, 1600x960 coordinate frame, region/island index encoding, data mapping, createMap API, and what is wired, adapted or stubbed for workers and tiles.
+description: Contract for the Explonusa WebGL map engine: approved responsive shaders and ultrawide wings texture, two-pass pipeline, uniforms, responsive home camera, region/island encoding, data mapping, createMap API, DPR buffer rules, and what is wired, adapted or deferred for workers, tiles and zoom detail.
 ---
 
 # Explonusa map engine
 
-Use this skill before changing `src/lib/engine/`, region data, picking or the `/explore` map wiring. Deeper prose lives in `docs/engine.md` and `docs/geography.md`.
+Use this skill before changing `src/lib/engine/`, region data, picking or the `/explore` map wiring. Deeper prose lives in `docs/engine.md`, `docs/geography.md` and `docs/styling.md`.
 
 ## Rules
 
 - `src/lib/engine/` is framework-free plain TypeScript. No Svelte imports or runes.
-- `src/lib/engine/shaders/indonesia-big-2026-moonlit-relief.glsl` and `indonesia-big-2026-moon-tide.glsl` are byte-identical copies of the approved shaders. Do not edit them for styling, zoom or debug. Report any wrapper fix.
-- `static/shaders/textures/indonesia-big-2026-{overview,coverage-20,index-20,boundaries-20}.png` are unmodified approved textures. Textures are 8-bit RGB; do not re-encode index or boundary channels.
-- The source SVG under `/Users/arvi/Repos/Designs/exonusa` is read-only and build-time only. Never ship it or modify it.
-- Keep `pnpm check`, `pnpm build` and `pnpm test:e2e` green. Do not commit unless the user asks.
+- Runtime approved look is the responsive pair `src/lib/engine/shaders/indonesia-big-2026-responsive-relief.glsl` and `indonesia-big-2026-responsive-tide.glsl` plus five textures in `static/shaders/textures/` (overview, coverage-20, index-20, boundaries-20, ultrawide-context). They are byte-identical approved copies. Do not edit them for styling, zoom or debug.
+- The superseded static pair lives in `src/lib/engine/shaders/archive/` (`indonesia-big-2026-moonlit-relief.glsl`, `indonesia-big-2026-moon-tide.glsl`). Keep it as reference only; never import or load it at runtime.
+- Do not wire the design-folder zoom shaders or worker/DEM zoom detail in this round. Zoom stays magnification semantics with `MAX_ZOOM = 8`. `RefinementPipeline` remains opt-in.
+- Source design files under `/Users/arvi/Repos/Designs/exonusa` are read-only and build-time only. Never modify them.
+- Keep `pnpm check`, `pnpm build` and `pnpm test:e2e` green. Do not commit unless asked.
 
 ## Pipeline
 
-| Stage        | Target                                                                  | Program and inputs                                                                   | Notes                                                                                                                                                      |
-| ------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pass 1       | FBO texture A, 1920x1152 RGBA8                                          | `moonlit-relief.glsl`, unit 0 `u_overview`, unit 1 `u_coverage`                      | Renders once at init. `u_context=1`, `u_angle=0.62`, `u_azimuth=155.77`, `u_detail=1.1`. `u_coverage` gets mipmaps on WebGL2; WebGL1 falls back to LINEAR. |
-| Pass 2       | FBO texture B, 1920x1152 RGBA8                                          | `moon-tide.glsl`, unit 0 `u_content` (texture A), unit 1 `u_index`, unit 2 `u_shore` | Renders on demand while a region is active, wake/light is animating, or a flight is running.                                                               |
-| Display blit | Default framebuffer, backing size = CSS size x min(DPR, 2, 2880/maxDim) | `display.glsl`, `u_scene` (texture B), `u_view` = camera rect                        | Maps each screen fragment into the 1600x960 world, then into home UV. Outside home UV is `#040A15`.                                                        |
+| Stage        | Target                                           | Program and inputs                                                                         | Notes                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pass 1       | FBO texture A, drawing-buffer size (target size) | `responsive-relief.glsl`, unit 0 `u_overview`, unit 1 `u_coverage`, unit 2 `u_wings`       | `u_resolution = target size`; `u_context=1`, `u_angle=0.62`, `u_azimuth=155.77`, `u_detail=1.1`. Renders the responsive home framing (zoom 1); re-renders when targets are recreated. |
+| Pass 2       | FBO texture B, same target size                  | `responsive-tide.glsl`, unit 0 `u_content` (texture A), unit 1 `u_index`, unit 2 `u_shore` | Renders home framing at zoom 1. Runs on first frame, selection/wake/light changes, target recreation and while an active region's tide animates.                                      |
+| Display blit | Default framebuffer, canvas backing size         | `display.glsl`, `u_scene`, `u_view`, `u_home`                                              | Screen -> world via `u_view`; world -> responsive home screen coordinate via `u_home`; sample scene with GL y flip. At zoom 1 `u_view == u_home`, so the blit is 1:1.                 |
 
-Context preference is WebGL2 with GLSL ES 1.00 shaders; WebGL1 is the fallback. `preserveDrawingBuffer` is true for deterministic presentation and verification. All image textures are fetched from `/shaders/textures`, decoded with `createImageBitmap(..., { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' })`, and sampled with CLAMP_TO_EDGE.
+Context preference is WebGL2 with GLSL ES 1.00 shaders; WebGL1 is the fallback. Coverage gets mipmaps on WebGL2 (NPOT `@mipmap`); WebGL1 uses LINEAR. Overview, index, boundaries and wings are LINEAR with CLAMP_TO_EDGE. Index/boundary encodings are never mipmapped or re-encoded. Images upload with `imageOrientation: 'flipY'`, `colorSpaceConversion: 'none'`, `premultiplyAlpha: 'none'`. `preserveDrawingBuffer` is true for deterministic screenshots/readbacks.
 
 ### Pass 2 uniforms
 
-| Uniform                | Value                                                                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `u_resolution`         | 1920, 1152 (pass size)                                                                                                                               |
-| `u_time`               | `now / 1000` seconds; frozen at `1.78` when `prefers-reduced-motion: reduce`                                                                         |
-| `u_mouse`              | Pointer world point mapped into home pass pixels; sentinel `-100, -100` when unknown                                                                 |
-| `u_region`, `u_island` | Active region and island ids. `u_region=0` when nothing is active. `u_region` is never `-1` here because the engine resolves hover/selection itself. |
-| `u_reveal`             | Eased wake (`0..1`), 420 ms in / 580 ms out                                                                                                          |
-| `u_amount`             | Eased veil (`0..1`), 115 ms dwell then 330 ms in / 260 ms out                                                                                        |
+| Uniform                | Value                                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `u_resolution`         | Target width, target height                                                                                                                                                               |
+| `u_time`               | `now / 1000` seconds; frozen at `1.78` for reduced motion                                                                                                                                 |
+| `u_mouse`              | Pointer world projected into home-framing pass pixels (GL bottom-left): `((world.x-home.x)/home.w * targetW, (1 - (world.y-home.y)/home.h) * targetH)`; sentinel `-100,-100` when unknown |
+| `u_region`, `u_island` | Active region/island ids; `u_region=0` when nothing is active. `u_region` is never `-1`; engine resolves hover/selection.                                                                 |
+| `u_reveal`             | Eased wake `0..1`: 420 ms in / 580 ms out                                                                                                                                                 |
+| `u_amount`             | Eased veil `0..1`: 115 ms dwell then 330 ms in / 260 ms out                                                                                                                               |
 
-`u_mouse` is populated for shader parity, but explicit `u_region`/`u_island` and `u_region=0` drive the active state. Pass 2 never receives `u_old`, `u_blend`, `u_definition`, `u_factor`, `u_step` or `u_prior` because the approved BIG-2026 shader does not declare them.
+## Responsive home camera
 
-## Coordinate frame
+- World is still the Pen q4UL7 1600x960 frame, top-left origin. Approved SVG `world = svg * 0.5`. Index/boundary textures are 3840x2304; atlas pixel `floor(world * 2.4)`.
+- Home camera for CSS viewport `W x H`: `s = min(W / 1600, H / 800)`, centre `(800, 480)`. `homeRect = [800 - W/(2s), 480 - H/(2s), W/s, H/s]`.
+- This matches the shaders' `cameraUV(screen) = .5 + (screen-.5)*span`, `span = (max(1,aspect/2), max(5/6,(5/3)/aspect))`:
+  - Aspect <= 5/3: width 1600, height `1600/aspect` (3:2 -> 1600x1066.67, vertical extension is analytic ocean; 5:3 -> full 1600x960).
+  - 5/3 < Aspect <= 2: width 1600, height `1600/aspect` (16:9 -> `[0,30,1600,900]`, cropping 3.125% top/bottom).
+  - Aspect > 2: height 800, width `800*aspect`; wings extend sides. At 3440x1440 `s=1.8`, world rect `[-155.5556,80,1911.1111,800]` (280 CSS px wings per side).
+- At zoom `z`, visible rect is `homeRect / z` around `camera`, pixel scale `s*z`. `limitCamera` fixes centre at home for `z=1` and clamps panning inside home at `z>1`. `MAX_ZOOM=8`.
+- `MapView` carries `{rect, camera, width, height, maxZoom, home, homeScale}`. Camera, display, picking, focus/wheel/pinch, overlays (`discovery.project`) and tests all use it.
+- Resize: at home (`z <= 1.0001`) cancel flight and refit to `{800,480,1}` for the new aspect; while zoomed/panned cancel flight and preserve `camera.x/y/z`, selection and geographic centre (only `limitCamera` clamp if needed). Buffer targets recreate on buffer-size change.
+- Reduced motion snaps flights/wake/light and freezes shader time.
 
-- Engine world and Pen q4UL7 frame are both 1600x960, top-left origin.
-- Approved SVG 3200x1920 maps to world by `world = svg * 0.5`. Index/coverage/boundary textures are 3840x2304, so `pixel = floor(world * 2.4)`.
-- Shader home UV for a world point: `u = world.x / 1600`, `v = 1 - world.y / 960`.
-- Camera: `{ x, y, z }`, z clamped to `1..8` (`MAX_ZOOM = 8`). Visible rect width = `max(1600, 960 * ratio) / z`, height = width / ratio. `limitCamera` centers overflow at z=1 and clamps panning inside the 1600x960 frame once zoomed.
-- Hover/selection overlay positions come from `discovery.project(worldX, worldY)`, which shares `worldToScreen(view, ...)` with the engine.
-- `prefers-reduced-motion` makes flights and wake/light jumps instant and freezes shader time. Flights use geometric z interpolation with the prototype's inverse-zoom parameter q.
+## Buffer resolution and caps
+
+```text
+effectiveScale = max(0.25, min(dpr, edgeCap/max(W,H), sqrt(8,294,400/(W*H))))
+buffer = round(W*scale) x round(H*scale)
+edgeCap = min(3840, GL MAX_TEXTURE_SIZE, min(GL MAX_VIEWPORT_DIMS))
+```
+
+Caps: 3840 px longest edge and 8,294,400 pixels (3840x2160), further clamped by GL limits. Verified: 3840x2160 CSS DPR1 -> 3840x2160; 2560x1440 CSS DPR1.5 -> 3840x2160; 1920x1080 CSS DPR2 -> 3840x2160; 3440x1440 DPR1 -> 3440x1440. Layout/overlays use CSS pixels. Optional motion downscaling is not implemented; the prior software-renderer pass-2 throttle (~15 fps while active) remains.
 
 ## Region and island encoding
-
-The index texture is read as 8-bit RGB, little-endian key:
 
 ```text
 key = r + 256*g + 65536*b
@@ -57,22 +68,15 @@ island = floor((key + 16) / 576)
 region = key - 576*island
 ```
 
-- `key = 0` or `region = 0` is not an Indonesian region and picks nothing.
-- Region ids are 1..514. They follow the prototype `names[]` order, not SVG path order.
-- Island ids in the index are contiguous BIG landmasses by descending area (pixels reach 22688; the shader annotation says range -1..22700). They are not the prototype's old 563 island groups.
-- One region can span many islands; 226 regions have more than one island id in the texture. Click picking uses the exact island id at the pixel. Search/library focus uses the region's dominant island from metadata.
-- GPU picking attaches the index texture to a 1x1 readback FBO, reads `(col, 2304 - 1 - floor(world.y * 2.4))` and decodes the key. If readback is unavailable, `createMap` calls `options.pickFallback`, which `/explore` wires to `pickRegionByGeometry` over the compact even-odd polygons.
+- `key=0` or `region=0` picks nothing. Regions 1..514; islands start at 1 (texture pixels reach 22688).
+- Ids follow prototype `names[]` order, not SVG path order. 226 regions span multiple island ids; pointer picks keep the exact pixel island id; search/library uses dominant metadata island.
+- GPU picking: invert current responsive view (`screenToWorld`) to world, bounds-check `col/row` inside `[0,3840)x[0,2304)`, attach index texture to 1x1 FBO, `readPixels(col, 2303 - floor(world.y*2.4))`. Outside atlas (wings) returns `ok:true, hit:null`; ids never clamp or wrap across edges.
+- CPU fallback `pickRegionByGeometry(x,y)` is even-odd over quantized generated rings; bbox rejection also rejects wings.
+- Tide shader guards `cameraUV` and `atlasAt` bounds and ignores wing pixels for selection.
 
 ## Verified data mapping
 
-`scripts/generate-geography.mjs` proves the mapping at build time:
-
-- 514 SVG region paths (`region-<prov>-<reg>`, labels `Kabupaten ...`/`Kota ...`) were sampled at interior points. 58,923 primary probe votes mapped every SVG region to a unique index id 1..514 (minimum 63 primary votes per region).
-- `region-21-01` Bintan maps to index id 149 and `region-21-02` Karimun to 148, showing index ids follow the prototype name order even where SVG path order differs.
-- `region-32-01` Kabupaten Bogor maps to 161 and `region-32-71` Kota Bogor to 179.
-- All 514 prototype `names[id - 1]` entries match the approved SVG label after normalization (case, spaces, underscores, punctuation removed). Nine exact spelling variants are recorded in `regions.generated.json` and listed in `docs/geography.md`.
-
-`regions.generated.json` holds `{ id, code, slug, province, regency, name, shortName, type, bbox, island, islandPixels }`. `geometry.generated.json` holds quantized integer rings (`quant = 10`, i.e. 0.1 world px) simplified with 0.35 world px tolerance: 46,946 points in 7,742 rings, 503,539 bytes. Bboxes come from the unsimplified paths.
+`scripts/generate-geography.mjs` proves: 514 SVG regions -> unique index ids 1..514 (58,923 primary interior votes, minimum 63 per region), all 514 prototype names match approved SVG labels after normalization, 9 exact spelling variants recorded. Bintan `region-21-01` = id 149 and Karimun `region-21-02` = id 148; Kabupaten Bogor `region-32-01` = 161 and Kota Bogor `region-32-71` = 179. Generated `regions.generated.json` 184,788 bytes; `geometry.generated.json` 503,539 bytes (46,946 points, 7,742 rings, quant 0.1 world px, 0.35 px tolerance). The 26.7 MB SVG is never shipped.
 
 ## API
 
@@ -87,34 +91,23 @@ const map = createMap(canvas, {
 	onReady: () => {},
 	onError: (error) => {},
 });
-await map.ready;
 ```
 
-`RegionHit` is `{ regionId: number; island: number }`. `MapEngine` exposes:
+`RegionHit = { regionId, island }`. `MapView` includes `home` and `homeScale`. `MapEngine` exposes `ready`, `isReady`, `getView`, `project`, `pickWorld`, `pickClient`, `setSelected`, `setHover`, `clearHover`, `focusBounds`, `focusPoint`, `zoomBy`, `panByViewport`, `flyToCamera`, `flyHome`, `reset`, `destroy`.
 
-- `ready`, `isReady()`, `getView()`, `project(x, y)`
-- `pickWorld(x, y)`, `pickClient(clientX, clientY)`
-- `setSelected(hit | null)`, `setHover(hit | null)`, `clearHover()`
-- `focusBounds(bbox, { inset?, maxZoom?, ms?, padding? })`
-- `focusPoint(x, y, zoom, { inset?, maxZoom?, ms? })`
-- `zoomBy(factor, { clientX?, clientY?, ms? })`
-- `panByViewport(dx, dy, ms?)`, `flyToCamera(camera, ms?)`, `flyHome(ms?)`, `reset(ms?)`
-- `destroy()` (cancels rAF, disconnects observers/listeners, deletes GL resources, loses context)
+Pointer handling lives in the engine: drag, two-finger pinch/pan, cursor-anchored wheel zoom, hover pick, click select. `ExploreMap.svelte` adds keyboard shortcuts (arrows, `+`/`=`/`-`, `Home`, `Escape`, `/`, Cmd/Ctrl+K) and publishes `data-camera`/`data-home-scale` QA attributes. One Vite+ dev server per project.
 
-Pointer handling lives in the engine: drag and two-finger pinch/pan, wheel zoom anchored at the cursor, hover pick and click select callback. The page adds keyboard shortcuts: arrows pan, `+`/`=`/`-` zoom, `Home` fits Indonesia, `Escape` walks back through detail, panel and selection, `/` focuses search and `Cmd/Ctrl+K` focuses the search from anywhere. Only one Vite+ dev server per project is allowed.
+## Wired, adapted and deferred
 
-## Wired, adapted and not wired
-
-| Subsystem                                                                 | Status                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Two approved shaders, four textures                                       | Wired verbatim; SHA-256 checked at creation. No shader source changes.                                                                                                                                                                                                                                                     |
-| Camera pan, anchored wheel zoom, pinch/drag, fit, flights, reduced motion | Wired over the 1600x960 world. Max zoom is 8; the render is a magnified view of a 1920x1152 full-home pass.                                                                                                                                                                                                                |
-| Region picking                                                            | Wired via GPU index readback, with CPU even-odd fallback over approved geometry.                                                                                                                                                                                                                                           |
-| Hover veil and tide, selected veil/tide, readout                          | Wired with prototype wake/light timings. Tide animates while active (software renderers throttle scene passes to roughly 15 fps).                                                                                                                                                                                          |
-| Overlays, search, guides, panel, saved/trips                              | Wired through `DiscoveryState` and projections from engine coordinates.                                                                                                                                                                                                                                                    |
-| Worker masks (`masks.worker.ts`, `mask-graph.ts`)                         | Ported as an opt-in `RefinementPipeline` boundary. The mask rasterizer, coast distance encoding and small-island stamp run in a module worker. Inland divide distance saturates because approved SVG exposes province borders, not regency divide polylines. Not instantiated by the approved map.                         |
-| Mapzen Terrarium tiles and relief encode (`tiles.ts`, `relief.ts`)        | Ported as part of `RefinementPipeline`: LRU cache of 150 tiles, 5 parallel loaders, at most 66 tiles, terrain zoom 8..12, 3.6*sqrt(metres) decode, blur-based relief encode. Not fetched at runtime by default.                                                                                                            |
-| Local DEM / atlas refinement in the visible frame                         | Not wired. The big-2026 shaders are static single-scale and expose no local DEM, `u_definition`, `u_factor` or source crossfade. Wiring them would require replacing the approved look, so the refinement pipeline stays behind a clean module boundary. Zoomed regions above 1x are therefore softer than the home frame. |
+| Subsystem                                                            | Status                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Responsive relief/tide pair + wings texture                          | Wired verbatim; static pair archived and unloaded. No shader modifications; no compile workaround needed.                                                                                                                                                                         |
+| Responsive home camera and DPR buffer passes                         | Wired. Pass 1/2 render home view at target size/aspect; display maps camera rect into `u_home`.                                                                                                                                                                                   |
+| Pan, wheel/pinch zoom, fit, flights, reduced motion, resize policies | Wired with magnification semantics and `MAX_ZOOM=8`.                                                                                                                                                                                                                              |
+| GPU readback + CPU fallback + no edge wrapping                       | Wired; verified at 1600, 1920, 2560, 3440, 3840 and DPR buffers.                                                                                                                                                                                                                  |
+| Desktop `pe9hN` UI rules                                             | Wired: inset clamp, header/bottom/composer, label clamp+tracking, pin/card scale, projected ruler, text/credit anchors. Existing `<=820px` mobile styles preserved.                                                                                                               |
+| Worker masks / Mapzen tiles / relief encode (`RefinementPipeline`)   | Opt-in only, unchanged in this round. Mask worker and tile detail port exist in `masks.worker.ts`, `tiles.ts`, `relief.ts`, `mask-graph.ts`, `refinement.ts`; not instantiated by map, no tile requests at runtime. `divide` is empty (approved SVG has no regency divide lines). |
+| Zoom shaders / DEM zoom detail                                       | Deferred by scope. Design-folder zoom shaders/textures are not copied or wired. Zoom >1 magnifies the home render; optional motion downscale not implemented.                                                                                                                     |
 
 ## Verify
 
@@ -124,4 +117,4 @@ pnpm build
 pnpm test:e2e
 ```
 
-The Playwright suite checks WebGL context and pixel output, five island labels, fourteen pins, overlays, search over the 514 regions, deterministic hover/pick at world `(600, 390)` (Kabupaten Sintang, id 319), fit/zoom buttons, local AI navigation and zero console/page errors. The worker mask pipeline was exercised in dev by importing `/src/lib/engine/refinement.ts` and requesting an 80x48 mask; it returned 2,206 non-zero id pixels. See `docs/engine.md` for the full implementation notes and `docs/geography.md` for the mapping audit.
+Playwright suite has 15 tests: 6 existing q4UL7 smoke/explore tests and 9 responsive tests covering four Pen frames (`D1JdwJ`, `PtrnB`, `fcLEM`, `k6Cz7l`) including all 14 pin centers/ring sizes, nav/search/composer/tools/position/credits/labels/ruler, live WebGL pixels and former flat-bar areas, wings brightness at 3440x1440; DPR 150%/200% buffers; resize while zoomed (centre/zoom/selection preserved), resize at home refit, Fit Indonesia; ultrawide wing no-wrap and CPU fallback. Measured max pin deviation 0.015 px; ruler widths 159.28/212.38/159.28/119.45 px against Pen 159/212/159/119. See `docs/engine.md` and `docs/testing.md` for full QA notes and screenshot paths.
