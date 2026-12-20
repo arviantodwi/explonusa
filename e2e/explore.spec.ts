@@ -101,7 +101,7 @@ test('searching for Bali returns results and selecting opens the Bali guide', as
 	await options.first().click();
 	await expect(page.locator('.region-readout')).toContainText('Sintang');
 	await expect(page.locator('.region-readout')).toHaveCSS('visibility', 'visible');
-	await expect(page.locator('.scale-label')).toHaveText('50 km', { timeout: 4000 });
+	await expect(page.locator('.scale-label')).toHaveText('100 km', { timeout: 4000 });
 	expect(errors).toEqual([]);
 });
 
@@ -124,7 +124,7 @@ test('hovering and picking a region drives the veil and readout, then fit resets
 
 	await page.mouse.click(600, 390);
 	await expect(readout).toContainText('Sintang');
-	await expect(page.locator('.scale-label')).toHaveText('50 km', { timeout: 4000 });
+	await expect(page.locator('.scale-label')).toHaveText('100 km', { timeout: 4000 });
 	await expect(page.getByRole('button', { name: 'Zoom out' })).toBeEnabled();
 
 	await page.getByRole('button', { name: 'Fit Indonesia' }).click();
