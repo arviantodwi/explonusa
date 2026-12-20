@@ -111,9 +111,9 @@
 		position: absolute;
 		left: 50%;
 		top: 50%;
-		width: 18px;
-		height: 18px;
-		margin: -9px 0 0 -9px;
+		width: calc(18px * var(--pin-scale, 1));
+		height: calc(18px * var(--pin-scale, 1));
+		margin: calc(-9px * var(--pin-scale, 1)) 0 0 calc(-9px * var(--pin-scale, 1));
 		border-radius: 50%;
 		border: 1px solid var(--pin-ring);
 		background: var(--pin-fill);
@@ -128,9 +128,9 @@
 		position: absolute;
 		left: 50%;
 		top: 50%;
-		width: 7px;
-		height: 7px;
-		margin: -3.5px 0 0 -3.5px;
+		width: calc(7px * var(--pin-scale, 1));
+		height: calc(7px * var(--pin-scale, 1));
+		margin: calc(-3.5px * var(--pin-scale, 1)) 0 0 calc(-3.5px * var(--pin-scale, 1));
 		border-radius: 50%;
 		background: var(--pin-center);
 		box-shadow: var(--shadow-pin-core);
@@ -138,9 +138,6 @@
 	}
 
 	.featured .ring {
-		width: 18px;
-		height: 18px;
-		margin: -9px 0 0 -9px;
 		border-color: var(--brand-moonlight);
 		background: rgb(160 242 255 / 32%);
 	}
@@ -168,7 +165,7 @@
 	.tip {
 		position: absolute;
 		left: 50%;
-		bottom: calc(50% + 18px);
+		bottom: calc(50% + 18px * var(--pin-scale, 1));
 		display: inline-flex;
 		align-items: center;
 		gap: 9px;
@@ -186,7 +183,8 @@
 		white-space: nowrap;
 		opacity: 0;
 		visibility: hidden;
-		transform: translate(-50%, 6px);
+		transform: translate(-50%, 6px) scale(calc(var(--pin-scale, 1) * 0.92));
+		transform-origin: 50% calc(100% + 18px * var(--pin-scale, 1));
 		transition:
 			opacity var(--dur-hover) ease,
 			transform var(--dur-hover) ease,
@@ -217,7 +215,7 @@
 	.pin:focus-visible .tip {
 		opacity: 1;
 		visibility: visible;
-		transform: translate(-50%, 0);
+		transform: translate(-50%, 0) scale(var(--pin-scale, 1));
 	}
 
 	/* Keep dense clusters readable on small screens. */
@@ -230,6 +228,18 @@
 			width: 16px;
 			height: 16px;
 			margin: -8px 0 0 -8px;
+		}
+
+		.featured .ring {
+			width: 18px;
+			height: 18px;
+			margin: -9px 0 0 -9px;
+		}
+
+		.dot {
+			width: 7px;
+			height: 7px;
+			margin: -3.5px 0 0 -3.5px;
 		}
 	}
 </style>

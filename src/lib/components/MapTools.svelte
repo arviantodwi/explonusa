@@ -80,8 +80,8 @@
 <style>
 	.tools {
 		position: absolute;
-		right: var(--edge);
-		bottom: clamp(65px, 8.33vh, 80px);
+		right: var(--inset-side);
+		bottom: calc(var(--bottom-inset) + 45px);
 		z-index: var(--z-tools);
 		display: flex;
 		flex-direction: column;

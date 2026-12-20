@@ -18,6 +18,16 @@
 	let canvasEl: HTMLCanvasElement | undefined = $state();
 	let engine: MapEngine | null = null;
 
+	const pinScale = $derived(
+		discovery.mapView ? Math.min(Math.sqrt(Math.max(0, discovery.mapView.homeScale)), 1.2) : 1,
+	);
+	const cameraAttr = $derived(
+		discovery.mapView
+			? `${discovery.mapView.camera.x.toFixed(4)},${discovery.mapView.camera.y.toFixed(4)},${discovery.mapView.camera.z.toFixed(4)}`
+			: '',
+	);
+	const homeScaleAttr = $derived(discovery.mapView ? discovery.mapView.homeScale.toFixed(4) : '');
+
 	onMount(() => {
 		if (!canvasEl) return;
 		const map = createMap(canvasEl, {
@@ -79,7 +89,14 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<main class="explore" class:panel-open={discovery.panelOpen} data-map-ready={discovery.mapReady}>
+<main
+	class="explore"
+	class:panel-open={discovery.panelOpen}
+	data-map-ready={discovery.mapReady}
+	data-camera={cameraAttr}
+	data-home-scale={homeScaleAttr}
+	style={`--pin-scale: ${pinScale.toFixed(5)}`}
+>
 	<canvas
 		bind:this={canvasEl}
 		class="map"
@@ -225,6 +242,16 @@
 		font-size: 12.5px;
 		line-height: 1.45;
 		word-break: break-word;
+	}
+
+	@media (min-width: 821px) {
+		.dawn {
+			height: 20.2vh;
+		}
+
+		.ocean-depth {
+			height: 24vh;
+		}
 	}
 
 	@media (max-height: 650px) and (min-width: 821px) {

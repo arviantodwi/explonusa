@@ -9,8 +9,10 @@
 <div class="credits" class:panel-open={discovery.panelOpen}>
 	<Popover.Root bind:open>
 		<Popover.Trigger class="credits-trigger">
-			BIG&nbsp;&nbsp;·&nbsp;&nbsp;Natural
-			Earth&nbsp;&nbsp;·&nbsp;&nbsp;Mapzen&nbsp;&nbsp;·&nbsp;&nbsp;USGS&nbsp;&nbsp;·&nbsp;&nbsp;NOAA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Credits
+			<span class="credits-text"
+				>BIG&nbsp;&nbsp;·&nbsp;&nbsp;Natural
+				Earth&nbsp;&nbsp;·&nbsp;&nbsp;Mapzen&nbsp;&nbsp;·&nbsp;&nbsp;USGS&nbsp;&nbsp;·&nbsp;&nbsp;NOAA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Credits</span
+			>
 		</Popover.Trigger>
 		<Popover.Portal>
 			<Popover.Content
@@ -49,12 +51,14 @@
 <style>
 	.credits {
 		position: absolute;
-		right: calc(var(--edge) - 4px);
-		bottom: 24px;
+		right: calc(var(--inset-side) - 4px);
+		bottom: calc(var(--bottom-inset) - 9.5px);
 		z-index: var(--z-tools);
 	}
 
 	:global(.credits-trigger) {
+		display: inline-flex;
+		align-items: center;
 		padding: 2px 4px;
 		border-radius: 6px;
 		color: var(--text-credits);
@@ -66,6 +70,12 @@
 		white-space: nowrap;
 		text-shadow: 0 1px 8px rgb(0 7 20 / 78%);
 		transition: color var(--dur-hover) ease;
+	}
+
+	.credits-text {
+		display: block;
+		line-height: 1.26;
+		white-space: nowrap;
 	}
 
 	:global(.credits-trigger:hover) {

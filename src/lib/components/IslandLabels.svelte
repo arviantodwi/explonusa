@@ -43,9 +43,9 @@
 		padding-left: 0.22em;
 		color: var(--map-island);
 		font-family: var(--font-ui);
-		font-size: clamp(8.5px, 0.78125vw, 12.5px);
+		font-size: clamp(12.5px, 0.78125vw, 18px);
 		font-weight: 550;
-		letter-spacing: clamp(1.5px, 0.2vw, 3.2px);
+		letter-spacing: 0.256em;
 		line-height: 1;
 		white-space: nowrap;
 		text-transform: uppercase;

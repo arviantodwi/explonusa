@@ -3,8 +3,10 @@
 	import Icon from './Icon.svelte';
 	import { discovery } from '$lib/state/discovery.svelte';
 
-	const KM_PER_WORLD_PX = 111.32 / 29.5519991882;
-	const DISTANCES = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000];
+	const PX_PER_DEGREE_AT_HOME = 29.552;
+	const KM_PER_DEGREE = 111.32;
+	const RULER_MAX_WIDTH = 220;
+	const DISTANCES = [500, 250, 200, 100, 50, 25, 20, 10, 5, 2, 1];
 
 	let whereOpen = $state(false);
 
@@ -12,13 +14,18 @@
 
 	const scale = $derived.by(() => {
 		const view = discovery.mapView;
-		if (!view) return { width: 132.75, label: '500 km', distance: 500 };
-		const fit = Math.min(view.width / 1600, view.height / 960);
-		const screenPxPerWorld = Math.max(1e-6, fit * view.camera.z);
-		const kmPerPixel = KM_PER_WORLD_PX / screenPxPerWorld;
-		const distance = DISTANCES.filter((value) => value / kmPerPixel < 157).pop() ?? 1;
+		if (!view)
+			return {
+				width: (500 * PX_PER_DEGREE_AT_HOME) / KM_PER_DEGREE,
+				label: '500 km',
+				distance: 500,
+			};
+		const pxPerKm = (PX_PER_DEGREE_AT_HOME * view.homeScale * view.camera.z) / KM_PER_DEGREE;
+		const distance =
+			DISTANCES.find((value) => value * pxPerKm <= RULER_MAX_WIDTH) ??
+			DISTANCES[DISTANCES.length - 1];
 		return {
-			width: distance / kmPerPixel,
+			width: distance * pxPerKm,
 			label: `${distance} km`,
 			distance,
 		};
@@ -100,8 +107,8 @@
 <style>
 	.position-wrap {
 		position: absolute;
-		left: clamp(20px, calc(var(--edge) + 4px), 36px);
-		bottom: 49px;
+		left: calc(var(--inset-side) + 4px);
+		bottom: calc(var(--bottom-inset) + 14px);
 		z-index: var(--z-tools);
 		width: 252px;
 		pointer-events: none;
@@ -112,7 +119,7 @@
 	}
 
 	.position-wrap.panel-open {
-		left: calc(var(--edge) + clamp(370px, 26vw, 412px) + 20px);
+		left: calc(var(--inset-side) + clamp(370px, 26vw, 412px) + 20px);
 	}
 
 	.position {
@@ -216,7 +223,7 @@
 		flex: none;
 		height: 24px;
 		min-width: 30px;
-		max-width: 157px;
+		max-width: 220px;
 		transition: width var(--dur-zoom) ease;
 	}
 
@@ -311,7 +318,7 @@
 
 	@media (max-width: 1000px) and (min-width: 821px) {
 		.position-wrap.panel-open {
-			left: calc(var(--edge) + clamp(370px, 26vw, 412px) + 12px);
+			left: calc(var(--inset-side) + clamp(370px, 26vw, 412px) + 12px);
 		}
 
 		.position-wrap.panel-open .scale {

@@ -278,7 +278,7 @@
 	.panel {
 		position: absolute;
 		top: 102px;
-		left: var(--edge);
+		left: var(--inset-side);
 		bottom: 32px;
 		z-index: var(--z-panel);
 		display: flex;

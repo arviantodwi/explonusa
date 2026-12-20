@@ -72,6 +72,12 @@
 	--space-12: 12px;
 	--edge: clamp(20px, 2vw, 32px);
 
+	/* Responsive desktop layout (approved large-screen handoff) */
+	--inset-side: clamp(32px, 2vw, 64px);
+	--header-top: min(2.3vh, 44px);
+	--bottom-inset: min(3.65vh, 64px);
+	--composer-width: clamp(636px, 36vw, 760px);
+
 	/* Elevation */
 	--shadow-panel: 0 14px 48px #000714bf;
 	--shadow-ask: 0 4px 28px #00060fc2, 0 0 44px #2274c731;

@@ -19,9 +19,9 @@
 <style>
 	.navigation {
 		position: absolute;
-		top: 22px;
-		left: var(--edge);
-		right: var(--edge);
+		top: var(--header-top);
+		left: var(--inset-side);
+		right: var(--inset-side);
 		z-index: var(--z-nav);
 		display: flex;
 		align-items: center;
@@ -46,6 +46,8 @@
 	@media (max-width: 820px) {
 		.navigation {
 			top: 16px;
+			left: var(--edge);
+			right: var(--edge);
 			height: 44px;
 		}
 	}

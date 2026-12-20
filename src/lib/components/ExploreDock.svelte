@@ -32,13 +32,15 @@
 	.dock {
 		position: absolute;
 		left: 50%;
-		bottom: clamp(18px, 4.27vh, 41px);
+		bottom: var(--bottom-inset);
 		z-index: var(--z-dock);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 16px;
-		width: min(636px, calc(100vw - 2 * var(--edge)));
+		width: var(--composer-width);
+		max-width: calc(100vw - 2 * var(--inset-side));
+		padding-bottom: 6px;
 		transform: translateX(-50%);
 		pointer-events: none;
 	}
@@ -95,6 +97,15 @@
 	.ask-wrap {
 		width: 100%;
 		pointer-events: auto;
+	}
+
+	@media (max-width: 820px) {
+		.dock {
+			bottom: clamp(18px, 4.27vh, 41px);
+			width: min(636px, calc(100vw - 2 * var(--edge)));
+			max-width: none;
+			padding-bottom: 0;
+		}
 	}
 
 	@media (max-width: 680px) {

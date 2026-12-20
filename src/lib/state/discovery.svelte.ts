@@ -186,7 +186,6 @@ class DiscoveryState {
 		if (typeof window === 'undefined') return { top: 96, right: 112, bottom: 130, left: 72 };
 		const w = window.innerWidth;
 		const h = window.innerHeight;
-		const pageEdge = Math.min(40, Math.max(20, w * 0.02));
 		const panelOpen = this.panelOpen;
 		if (w <= 820) {
 			if (panelOpen) {
@@ -195,13 +194,14 @@ class DiscoveryState {
 			}
 			return { top: 88, right: 76, bottom: 190, left: 20 };
 		}
+		const insetSide = Math.min(64, Math.max(32, w * 0.02));
 		if (panelOpen) {
 			const panelWidth = Math.min(412, Math.max(370, w * 0.26));
 			return {
 				top: 96,
 				right: 96,
 				bottom: 110,
-				left: Math.min(w * 0.48, pageEdge + panelWidth + 20),
+				left: Math.min(w * 0.48, insetSide + panelWidth + 20),
 			};
 		}
 		return { top: 96, right: 112, bottom: 130, left: 72 };
