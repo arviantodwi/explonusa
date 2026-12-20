@@ -1,0 +1,1086 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
+import { decodeTerrariumTile, decodeTilePixels } from '../src/lib/engine/tiles';
+import {
+	breakMidRelief,
+	breakTerrarium,
+	stubTerrarium,
+	stubTorajaTerrarium,
+	terrariumTilePng,
+} from './helpers';
+
+const ROOT = process.cwd();
+const QA_FIXTURE_DIR = path.join(ROOT, 'e2e/fixtures/zoom-qa');
+const STATIC_TEXTURE_DIR = path.join(ROOT, 'static/shaders/textures');
+
+interface QaCamera {
+	L: number;
+	T: number;
+	w: number;
+	h: number;
+	z: number;
+}
+
+const KALBAR: QaCamera = { L: 501, T: 250, w: 480, h: 270, z: 4 };
+const SINTANG: QaCamera = { L: 630, T: 315.5, w: 240, h: 135, z: 8 };
+const BADUNG: QaCamera = { L: 819, T: 670.5, w: 80, h: 45, z: 24 };
+
+function collectErrors(page: Page): string[] {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(`console.error: ${message.text()}`);
+	});
+	return errors;
+}
+
+async function attrs(page: Page): Promise<Record<string, string>> {
+	return page.locator('main.explore').evaluate((node) => {
+		const out: Record<string, string> = {};
+		for (const attr of node.attributes) {
+			if (attr.name.startsWith('data-')) out[attr.name] = attr.value;
+		}
+		return out;
+	});
+}
+
+async function waitForAttrs(
+	page: Page,
+	predicate: (values: Record<string, string>) => boolean,
+	timeout = 30_000,
+): Promise<Record<string, string>> {
+	await expect.poll(async () => predicate(await attrs(page)), { timeout }).toBe(true);
+	return attrs(page);
+}
+
+async function openExplore(
+	page: Page,
+	options: { terrains?: 'stub' | 'break' | 'none'; breakMid?: boolean } = {},
+): Promise<void> {
+	const terrainMode = options.terrains ?? 'stub';
+	if (terrainMode === 'stub') await stubTerrarium(page);
+	else if (terrainMode === 'break') await breakTerrarium(page);
+	if (options.breakMid) await breakMidRelief(page);
+	await page.goto('/explore');
+	await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+}
+
+async function setQaCamera(page: Page, camera: QaCamera): Promise<void> {
+	const cx = camera.L + camera.w / 2;
+	const cy = camera.T + camera.h / 2;
+	await page.evaluate(
+		({ x, y, z }) => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+				}
+			).__explonusaMap;
+			map.flyToCamera({ x, y, z }, 0);
+		},
+		{ x: cx / 1.2, y: (cy + 64.8) / 1.2, z: camera.z },
+	);
+}
+
+async function waitQaCameraField(page: Page, camera: QaCamera, timeout = 35_000) {
+	const cx = camera.L + camera.w / 2;
+	const cy = camera.T + camera.h / 2;
+	const expectedCamera = `${(cx / 1.2).toFixed(4)},${((cy + 64.8) / 1.2).toFixed(4)},${camera.z.toFixed(4)}`;
+	const expectedField = [
+		camera.L - camera.w * 0.055,
+		camera.T - camera.h * 0.055,
+		camera.w * 1.11,
+		camera.h * 1.11,
+	]
+		.map((value) => value.toFixed(3))
+		.join(',');
+	return waitForAttrs(
+		page,
+		(values) =>
+			values['data-camera'] === expectedCamera &&
+			values['data-zoom-mode'] === 'zoom' &&
+			values['data-field-source'] === 'worker' &&
+			values['data-field-rect'] === expectedField,
+		timeout,
+	);
+}
+
+async function setQaCameraAndWait(page: Page, camera: QaCamera, timeout = 35_000) {
+	await setQaCamera(page, camera);
+	return waitQaCameraField(page, camera, timeout);
+}
+
+test.describe('Zoom QA fixture renders', () => {
+	test('three approved presets match zoom-qa reference PNGs through the real shader pipeline', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await page.route('**/__zoomqa__/**', async (route) => {
+			const url = new URL(route.request().url());
+			const name = decodeURIComponent(url.pathname.split('/__zoomqa__/')[1]);
+			let file: string;
+			if (name === 'zoom-qa.json') file = path.join(QA_FIXTURE_DIR, 'zoom-qa.json');
+			else if (name.startsWith('indonesia-big-2026-qa-')) {
+				file = path.join(QA_FIXTURE_DIR, 'textures', name);
+			} else file = path.join(STATIC_TEXTURE_DIR, name);
+			await route.fulfill({ path: file });
+		});
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const cases = [
+			{ id: 'BGhzu', reference: 'west-kalimantan-4x.png' },
+			{ id: 'ObV6s', reference: 'sintang-8x.png' },
+			{ id: 'zs9IT', reference: 'badung-24x.png' },
+		];
+		const metrics: Array<Record<string, number | string>> = [];
+		for (const item of cases) {
+			const result = await page.evaluate(async (frameId) => {
+				const fixtureModule = ['/src/lib/engine', 'qa-fixture.ts'].join('/');
+				const mod = (await import(/* @vite-ignore */ fixtureModule)) as {
+					renderQaFixture: (id: string) => Promise<{
+						dataUrl: string;
+						width: number;
+						height: number;
+						glVersion: string;
+					}>;
+				};
+				return mod.renderQaFixture(frameId);
+			}, item.id);
+			const actual = PNG.sync.read(Buffer.from(result.dataUrl.split(',')[1], 'base64'));
+			const reference = PNG.sync.read(
+				fs.readFileSync(path.join(QA_FIXTURE_DIR, 'references', item.reference)),
+			);
+			expect(actual.width).toBe(1920);
+			expect(actual.height).toBe(1080);
+			let maxChannel = 0;
+			let maxPixel = 0;
+			const sum = [0, 0, 0];
+			let over5 = 0;
+			let over10 = 0;
+			const pixels = 1920 * 1080;
+			for (let i = 0; i < pixels; i++) {
+				const o = i * 4;
+				let pixelMax = 0;
+				for (let c = 0; c < 3; c++) {
+					const diff = Math.abs(actual.data[o + c] - reference.data[o + c]);
+					if (diff > maxChannel) maxChannel = diff;
+					if (diff > pixelMax) pixelMax = diff;
+					sum[c] += diff;
+					if (diff > 5) over5++;
+					if (diff > 10) over10++;
+				}
+				if (pixelMax > maxPixel) maxPixel = pixelMax;
+			}
+			const channels = pixels * 3;
+			const mean = sum.map((value) => value / pixels);
+			const entry = {
+				frame: item.id,
+				maxChannel,
+				maxPixel,
+				mean0: Number(mean[0].toFixed(4)),
+				mean1: Number(mean[1].toFixed(4)),
+				mean2: Number(mean[2].toFixed(4)),
+				over5,
+				over10,
+			};
+			metrics.push(entry);
+			console.log('zoom-qa-fixture', JSON.stringify(entry));
+			// SwiftShader differs from the Pen export by small floating-point/rounding
+			// amounts on smooth gradients and high-frequency surf crests; guard both
+			// global mean error and the share of large outlier channels.
+			expect(Math.max(...mean)).toBeLessThanOrEqual(1);
+			expect(over5 / channels).toBeLessThanOrEqual(0.0001);
+			expect(maxChannel).toBeLessThanOrEqual(160);
+		}
+		expect(metrics).toHaveLength(3);
+		expect(errors).toEqual([]);
+	});
+
+	test('Fit parity vs responsive stays within 2/255 at the five responsive sizes', async ({
+		page,
+	}) => {
+		test.setTimeout(180_000);
+		await page.goto('/', { waitUntil: 'networkidle' });
+		const sizes: Array<[number, number]> = [
+			[1600, 960],
+			[1920, 1080],
+			[2560, 1440],
+			[3840, 2160],
+			[3440, 1440],
+		];
+		for (const [width, height] of sizes) {
+			const result = await page.evaluate(
+				async ({ width, height }) => {
+					const fixtureModule = ['/src/lib/engine', 'qa-fixture.ts'].join('/');
+					const mod = (await import(/* @vite-ignore */ fixtureModule)) as {
+						measureFitParity: (
+							w: number,
+							h: number,
+						) => Promise<{
+							maxDiff: number;
+							meanDiff: number;
+							channelsWithin2: number;
+							channels: number;
+						}>;
+					};
+					return mod.measureFitParity(width, height);
+				},
+				{ width, height },
+			);
+			console.log('fit-parity', JSON.stringify({ width, height, ...result }));
+			expect(result.maxDiff, `${width}x${height}`).toBeLessThanOrEqual(2);
+		}
+	});
+});
+
+test.describe('Live zoom worker and terrain', () => {
+	test.use({
+		viewport: { width: 1920, height: 1080 },
+		deviceScaleFactor: 1,
+		reducedMotion: 'reduce',
+	});
+
+	test('West Kalimantan 4x uses mid z7, definition 0.8871542 and makes no tile requests', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const tileRequests: string[] = [];
+		page.on('request', (request) => {
+			if (request.url().includes('elevation-tiles-prod/terrarium'))
+				tileRequests.push(request.url());
+		});
+		await openExplore(page);
+		await setQaCamera(page, KALBAR);
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '617.5000,374.8333,4.0000' &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] === '474.600,235.150,532.800,299.700' &&
+				data['data-terrain-source'] === 'mid',
+			35_000,
+		);
+		expect(values['data-definition']).toBe('0.8871542');
+		expect(values['data-field-z']).toBe('4.0000');
+		expect(values['data-terrain-z']).toBe('7');
+		expect(values['data-terrain-step']).toBe('1.000000');
+		expect(values['data-worker-mid']).toBe('ready');
+		expect(tileRequests).toHaveLength(0);
+		const pixel = await page.locator('canvas.map').evaluate((canvas) => {
+			const element = canvas as HTMLCanvasElement;
+			const gl = (element.getContext('webgl2') ?? element.getContext('webgl')) as
+				| WebGL2RenderingContext
+				| WebGLRenderingContext;
+			const out = new Uint8Array(4);
+			gl.readPixels(
+				Math.floor(element.width / 2),
+				Math.floor(element.height / 2),
+				1,
+				1,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				out,
+			);
+			return [...out];
+		});
+		expect(pixel[0] + pixel[1] + pixel[2]).toBeGreaterThan(20);
+		expect(errors).toEqual([]);
+	});
+
+	test('Sintang 8x and Badung 24x stream local terrain and resolve pointer IDs', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQaCamera(page, SINTANG);
+		const sintang = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.1667,8.0000' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local',
+			35_000,
+		);
+		expect(sintang['data-terrain-z']).toBe('8');
+		expect(sintang['data-terrain-step']).toBe('0.500000');
+		expect(sintang['data-definition']).toBe('1.0000000');
+		await page.mouse.move(1150, 647);
+		await expect(page.locator('.region-readout')).toContainText('Sintang');
+		const sintangPick = await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { pickClient: (x: number, y: number) => unknown };
+				}
+			).__explonusaMap;
+			return map.pickClient(1150, 647);
+		});
+		expect(sintangPick).toEqual({ regionId: 319, island: 1 });
+
+		await setQaCamera(page, BADUNG);
+		const badung = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '715.8333,631.5000,24.0000' &&
+				data['data-field-rect'] === '814.600,668.025,88.800,49.950' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local',
+			35_000,
+		);
+		expect(badung['data-terrain-z']).toBe('10');
+		expect(badung['data-terrain-step']).toBe('0.125000');
+		expect(badung['data-definition']).toBe('1.0000000');
+		await page.mouse.move(979, 543);
+		await expect(page.locator('.region-readout')).toContainText('Badung');
+		const badungPick = await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { pickClient: (x: number, y: number) => unknown };
+				}
+			).__explonusaMap;
+			return map.pickClient(979, 543);
+		});
+		expect(badungPick).toEqual({ regionId: 276, island: 15 });
+		expect(errors).toEqual([]);
+	});
+
+	test('1.12x/5.6x definitions, 160x and back cover the full zoom range', async ({ page }) => {
+		test.setTimeout(180_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		const center = { x: 625, y: 373 };
+		await page.evaluate(
+			({ x, y }) =>
+				(
+					window as unknown as {
+						__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+					}
+				).__explonusaMap.flyToCamera({ x, y, z: 1.12 }, 0),
+			center,
+		);
+		let values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-zoom-mode'] === 'responsive' &&
+				data['data-definition'] === '0.0000000' &&
+				data['data-field-source'] === 'home',
+		);
+		expect(values['data-worker-mid']).toBe('idle');
+
+		await page.evaluate(
+			({ x, y }) =>
+				(
+					window as unknown as {
+						__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+					}
+				).__explonusaMap.flyToCamera({ x, y, z: 1.13 }, 0),
+			center,
+		);
+		values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				Math.abs(Number(data['data-definition']) - 0.0000912) < 0.000001,
+			25_000,
+		);
+		expect(Number(values['data-definition'])).toBeGreaterThan(0);
+		expect(Number(values['data-definition'])).toBeLessThan(0.001);
+
+		await page.evaluate(
+			({ x, y }) =>
+				(
+					window as unknown as {
+						__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+					}
+				).__explonusaMap.flyToCamera({ x, y, z: 5.6 }, 0),
+			center,
+		);
+		values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-z'] === '5.6000' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-definition'] === '1.0000000',
+			25_000,
+		);
+		expect(values['data-definition']).toBe('1.0000000');
+
+		await page.evaluate(
+			({ x, y }) =>
+				(
+					window as unknown as {
+						__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+					}
+				).__explonusaMap.flyToCamera({ x, y, z: 160 }, 0),
+			center,
+		);
+		values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.0000,160.0000' &&
+				data['data-field-z'] === '160.0000' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-definition'] === '1.0000000',
+			25_000,
+		);
+		await expect(page.locator('.scale-label')).toHaveText('2 km');
+
+		await page.getByRole('button', { name: 'Fit Indonesia' }).click();
+		values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-zoom-mode'] === 'responsive' &&
+				data['data-field-source'] === 'home' &&
+				data['data-camera'] === '800.0000,480.0000,1.0000',
+			20_000,
+		);
+		expect(values['data-definition']).toBe('0.0000000');
+		await expect(page.locator('.scale-label')).toHaveText('500 km');
+		await expect(page.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+		expect(errors).toEqual([]);
+	});
+
+	test('tile failure keeps mid relief and mid failure falls back to overview', async ({ page }) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page, { terrains: 'break' });
+		await setQaCamera(page, SINTANG);
+		let values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-source'] === 'worker' &&
+				data['data-worker-mid'] === 'ready' &&
+				data['data-terrain-error'] !== '',
+			35_000,
+		);
+		expect(values['data-terrain-source']).toBe('mid');
+		expect(values['data-terrain-z']).toBe('7');
+		expect(values['data-terrain-step']).toBe('1.000000');
+		expect(values['data-definition']).toBe('1.0000000');
+		expect(values['data-detail-accepted']).toBe('0');
+		await page.waitForTimeout(250);
+		values = await attrs(page);
+		expect(values['data-terrain-source']).toBe('mid');
+		expect(values['data-detail-accepted']).toBe('0');
+
+		const page2 = await page.context().newPage();
+		const errors2 = collectErrors(page2);
+		await openExplore(page2, { terrains: 'break', breakMid: true });
+		await setQaCamera(page2, KALBAR);
+		const values2 = await waitForAttrs(
+			page2,
+			(data) =>
+				data['data-field-source'] === 'worker' &&
+				data['data-worker-mid'] === 'failed' &&
+				data['data-terrain-error'] !== '',
+			35_000,
+		);
+		expect(values2['data-terrain-source']).toBe('overview');
+		expect(values2['data-definition']).toBe('0.0000000');
+		expect(values2['data-terrain-z']).toBe('0');
+		expect(values2['data-detail-accepted']).toBe('0');
+		await page2.close();
+		expect(errors.filter((line) => !line.includes('image') && !line.includes('Image'))).toEqual([]);
+		expect(errors2.filter((line) => !line.includes('image') && !line.includes('Image'))).toEqual(
+			[],
+		);
+	});
+
+	test('rapid pan rejects stale worker replies and accepts only the latest field', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQaCamera(page, SINTANG);
+		await page.waitForFunction(
+			() => document.querySelector('main.explore')?.getAttribute('data-field-requested') === '1',
+			undefined,
+			{ timeout: 10_000, polling: 10 },
+		);
+		// Move before the first field returns: the old reply must be discarded.
+		await setQaCamera(page, BADUNG);
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '715.8333,631.5000,24.0000' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] === '814.600,668.025,88.800,49.950' &&
+				Number(data['data-stale-mask-replies']) >= 1 &&
+				Number(data['data-field-requested']) >= 2,
+			40_000,
+		);
+		expect(values['data-field-rect']).toBe('814.600,668.025,88.800,49.950');
+		expect(Number(values['data-stale-mask-replies'])).toBeGreaterThanOrEqual(1);
+		expect(Number(values['data-field-requested'])).toBeGreaterThanOrEqual(2);
+		expect(errors).toEqual([]);
+	});
+
+	test('reduced motion freezes time at 1.78 and skips DEM transitions; normal motion fades DEMs', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		// Non-zero duration flight snaps immediately under reduced motion.
+		await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+				}
+			).__explonusaMap;
+			map.flyToCamera({ x: 625, y: 373.1667, z: 8 }, 500);
+		});
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.1667,8.0000' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local',
+			35_000,
+		);
+		expect(values['data-reduced-motion']).toBe('true');
+		expect(values['data-still-time']).toBe('1.7800');
+		expect(values['data-prior-active']).toBe('false');
+		expect(values['data-resolve']).toBe('1.0000');
+
+		// Normal motion observes the 420ms DEM fade via world-space prior resolve.
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await waitForAttrs(page, (data) => data['data-reduced-motion'] === 'false', 5000);
+		await page.evaluate(
+			({ x, y, z }) =>
+				(
+					window as unknown as {
+						__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+					}
+				).__explonusaMap.flyToCamera({ x, y, z }, 0),
+			{ x: 617.5, y: 374.8333, z: 4 },
+		);
+		const samples = await page.evaluate(async () => {
+			const node = document.querySelector('main.explore') as HTMLElement;
+			const out: Array<{ terrain: string; prior: string; resolve: number }> = [];
+			const start = performance.now();
+			while (performance.now() - start < 7000) {
+				out.push({
+					terrain: node.dataset.terrainSource ?? '',
+					prior: node.dataset.priorActive ?? '',
+					resolve: Number(node.dataset.resolve ?? '1'),
+				});
+				const sawPrior = out.some((sample) => sample.prior === 'true');
+				const last = out[out.length - 1];
+				if (sawPrior && last.prior === 'false' && last.terrain === 'mid') break;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			return out;
+		});
+		expect(samples.some((sample) => sample.prior === 'true')).toBe(true);
+		expect(samples.some((sample) => sample.prior === 'true' && sample.resolve < 1)).toBe(true);
+		const last = samples[samples.length - 1];
+		expect(last.prior).toBe('false');
+		expect(last.resolve).toBe(1);
+		expect(last.terrain).toBe('mid');
+		expect(errors.filter((line) => !line.includes('image') && !line.includes('Image'))).toEqual([]);
+	});
+
+	test('resize preserves deep zoom selection and Fit on ultrawide returns responsive home', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQaCameraAndWait(page, SINTANG);
+		await expect
+			.poll(async () => (await attrs(page))['data-terrain-source'], { timeout: 30_000 })
+			.toBe('local');
+		const point = await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { project: (x: number, y: number) => { x: number; y: number } };
+				}
+			).__explonusaMap;
+			return map.project(600, 390);
+		});
+		await page.mouse.click(point.x, point.y);
+		const readout = page.locator('.region-readout');
+		await expect(readout).toHaveClass(/visible/);
+		await expect(readout).toContainText('Sintang');
+		await page.mouse.move(5, 1050);
+		await expect(readout).toHaveClass(/visible/);
+		const before = await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { getView: () => { camera: { x: number; y: number; z: number } } };
+				}
+			).__explonusaMap;
+			return map.getView().camera;
+		});
+		expect(before.z).toBeGreaterThan(8);
+		const beforeAccepted = Number((await attrs(page))['data-field-accepted']);
+
+		await page.setViewportSize({ width: 2560, height: 1440 });
+		await expect(page.locator('main.explore')).toHaveAttribute('data-home-scale', '1.6000');
+		const after = await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: { getView: () => { camera: { x: number; y: number; z: number } } };
+				}
+			).__explonusaMap;
+			return map.getView().camera;
+		});
+		expect(after.x).toBeCloseTo(before.x, 2);
+		expect(after.y).toBeCloseTo(before.y, 2);
+		expect(after.z).toBeCloseTo(before.z, 4);
+		await expect(readout).toHaveClass(/visible/);
+		await expect(readout).toContainText('Sintang');
+		await expect
+			.poll(async () => Number((await attrs(page))['data-field-accepted']), { timeout: 20_000 })
+			.toBeGreaterThan(beforeAccepted);
+
+		await page.setViewportSize({ width: 3440, height: 1440 });
+		await page.getByRole('button', { name: 'Fit Indonesia' }).click();
+		let values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-zoom-mode'] === 'responsive' &&
+				data['data-field-source'] === 'home' &&
+				data['data-camera'] === '800.0000,480.0000,1.0000',
+			20_000,
+		);
+		await expect(page.locator('.scale-label')).toHaveText('250 km');
+		await expect(readout).not.toHaveClass(/visible/);
+		const wing = await page.locator('canvas.map').evaluate((canvas) => {
+			const element = canvas as HTMLCanvasElement;
+			const gl = (element.getContext('webgl2') ?? element.getContext('webgl')) as
+				| WebGL2RenderingContext
+				| WebGLRenderingContext;
+			const sample = (cssX: number, cssY: number) => {
+				const sx = element.width / element.clientWidth;
+				const sy = element.height / element.clientHeight;
+				const out = new Uint8Array(4);
+				gl.readPixels(
+					Math.round(cssX * sx),
+					element.height - 1 - Math.round(cssY * sy),
+					1,
+					1,
+					gl.RGBA,
+					gl.UNSIGNED_BYTE,
+					out,
+				);
+				return [...out];
+			};
+			return { land: sample(3280, 1000), sea: sample(1720, 720) };
+		});
+		expect(wing.land).not.toEqual([4, 10, 21, 255]);
+		expect(wing.land[0] + wing.land[1] + wing.land[2]).toBeGreaterThan(
+			wing.sea[0] + wing.sea[1] + wing.sea[2] + 50,
+		);
+		values = await attrs(page);
+		expect(values['data-field-source']).toBe('home');
+		expect(errors).toEqual([]);
+	});
+
+	test('stale worker protocol reply is rejected and replayed on a fresh worker URL', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const workerRequests: string[] = [];
+		// A stale/dev-cached worker answers with the old protocol version. The
+		// pipeline must reject that reply, terminate the worker, respawn once with
+		// `worker_retry=1`, and replay the latest mask job without accepting zeros.
+		const staleWorkerScript = `self.onmessage = (event) => {
+			const d = event.data;
+			if (!d || d.type !== 'masks') return;
+			const n = d.w * d.h * 3;
+			const ids = new Uint8Array(n);
+			const dist = new Uint8Array(n);
+			self.postMessage({
+				type: 'masks', protocol: 0, current: d.current, view: d.view,
+				w: d.w, h: d.h, z: d.z, density: d.density, ids, dist
+			}, [ids.buffer, dist.buffer]);
+		};`;
+		await page.route(/\/masks\.worker\.ts\?worker_file&type=module/, async (route) => {
+			const url = route.request().url();
+			workerRequests.push(url);
+			if (!url.includes('worker_retry=')) {
+				await route.fulfill({
+					status: 200,
+					contentType: 'text/javascript',
+					body: staleWorkerScript,
+				});
+			} else {
+				await route.continue();
+			}
+		});
+		await stubTerrarium(page);
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQaCamera(page, SINTANG);
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] === '616.800,308.075,266.400,149.850' &&
+				data['data-worker-rejected'] === '1' &&
+				data['data-worker-restarts'] === '1' &&
+				data['data-field-accepted'] === '1' &&
+				data['data-terrain-source'] === 'local',
+			45_000,
+		);
+		expect(values['data-worker-error']).toBe('');
+		expect(workerRequests.filter((url) => !url.includes('worker_retry='))).toHaveLength(1);
+		expect(workerRequests.some((url) => url.includes('worker_retry=1'))).toBe(true);
+		expect(errors).toEqual([]);
+	});
+
+	test('returning to the same view after a rejected in-flight field re-requests it', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQaCamera(page, SINTANG);
+		await page.waitForFunction(
+			() => document.querySelector('main.explore')?.getAttribute('data-field-requested') === '1',
+			undefined,
+			{ timeout: 10_000, polling: 10 },
+		);
+		// Leave before the first field arrives so the reply is rejected as stale,
+		// then return to the exact same camera/buffer key.
+		await page.evaluate(() => {
+			(
+				window as unknown as {
+					__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
+				}
+			).__explonusaMap.flyToCamera({ x: 800, y: 480, z: 1 }, 0);
+		});
+		await waitForAttrs(page, (data) => data['data-zoom-mode'] === 'responsive', 10_000);
+		await setQaCamera(page, SINTANG);
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.1667,8.0000' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] === '616.800,308.075,266.400,149.850' &&
+				Number(data['data-field-requested']) >= 2 &&
+				Number(data['data-stale-mask-replies']) >= 1,
+			40_000,
+		);
+		expect(Number(values['data-field-accepted'])).toBeGreaterThanOrEqual(1);
+		expect(errors).toEqual([]);
+	});
+
+	test('Tana Toraja 6.5x real Terrarium tiles stay smooth through the live worker path', async ({
+		page,
+	}) => {
+		test.setTimeout(150_000);
+		const errors = collectErrors(page);
+		await page.setViewportSize({ width: 1920, height: 1008 });
+		const tileRequests = await stubTorajaTerrarium(page);
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: {
+						setSelected: (hit: { regionId: number; island: number }) => void;
+						flyToCamera: (camera: unknown, ms?: number) => void;
+					};
+				}
+			).__explonusaMap;
+			map.setSelected({ regionId: 416, island: 4 });
+			map.flyToCamera({ x: 830.68, y: 469.2474, z: 6.5 }, 0);
+		});
+		const values = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '830.6800,469.2474,6.5000' &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] === '832.878,412.229,327.877,172.135' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '8' &&
+				data['data-terrain-step'] === '0.500000' &&
+				data['data-definition'] === '1.0000000' &&
+				data['data-prior-active'] === 'false' &&
+				data['data-resolve'] === '1.0000',
+			60_000,
+		);
+		expect(values['data-terrain-error']).toBe('');
+		expect(values['data-worker-error']).toBe('');
+		expect(tileRequests).toHaveLength(28);
+		expect(tileRequests.some((url) => url.endsWith('/8/209/128.png'))).toBe(true);
+		expect(tileRequests.some((url) => url.endsWith('/8/215/131.png'))).toBe(true);
+		await page.mouse.move(5, 1000);
+		await page.waitForTimeout(300);
+		const dataUrl = await page
+			.locator('canvas.map')
+			.evaluate((node) => (node as HTMLCanvasElement).toDataURL('image/png'));
+		const actual = PNG.sync.read(Buffer.from(dataUrl.split(',')[1], 'base64'));
+		expect(actual.width).toBe(1920);
+		expect(actual.height).toBe(1008);
+		const width = actual.width;
+		const height = actual.height;
+		const luma = (index: number) =>
+			0.2126 * actual.data[index * 4] +
+			0.7152 * actual.data[index * 4 + 1] +
+			0.0722 * actual.data[index * 4 + 2];
+		const count = (width - 2) * (height - 2);
+		const laplacians = new Float32Array(count);
+		let cursor = 0;
+		let sum = 0;
+		let over40 = 0;
+		for (let y = 1; y < height - 1; y++) {
+			for (let x = 1; x < width - 1; x++) {
+				const index = y * width + x;
+				const value = Math.abs(
+					4 * luma(index) -
+						luma(index - 1) -
+						luma(index + 1) -
+						luma(index - width) -
+						luma(index + width),
+				);
+				laplacians[cursor++] = value;
+				sum += value;
+				if (value > 40) over40++;
+			}
+		}
+		laplacians.sort();
+		const metrics = {
+			laplacianMean: Number((sum / count).toFixed(3)),
+			laplacianP95: Number(laplacians[Math.floor(count * 0.95)].toFixed(2)),
+			fractionOver40: Number((over40 / count).toFixed(4)),
+		};
+		console.log('toraja-terrain-regression', JSON.stringify(metrics));
+		// Clean SwiftShader render: mean ~9.8, p95 ~38.3, >40 fraction ~0.048.
+		// The noisy stale-tab screenshot measured mean ~18.9-23.4, p95 ~101-115,
+		// >40 fraction ~0.128-0.159; these bounds fail that speckled state.
+		expect(metrics.laplacianMean).toBeLessThanOrEqual(14);
+		expect(metrics.laplacianP95).toBeLessThanOrEqual(60);
+		expect(metrics.fractionOver40).toBeLessThanOrEqual(0.09);
+		expect(errors.filter((line) => !line.includes('image') && !line.includes('Image'))).toEqual([]);
+	});
+
+	test('ocean and out-of-home picks stay null with no ID wrapping', async ({ page }) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQaCameraAndWait(page, SINTANG);
+		const picks = await page.evaluate(() => {
+			const map = (
+				window as unknown as {
+					__explonusaMap: {
+						pickWorld: (x: number, y: number) => unknown;
+						pickClient: (x: number, y: number) => unknown;
+					};
+				}
+			).__explonusaMap;
+			let ocean: { x: number; y: number } | null = null;
+			for (let y = 120; y < 960 && !ocean; y += 120) {
+				for (let x = 120; x < 1800; x += 120) {
+					if (map.pickClient(x, y) === null) {
+						ocean = { x, y };
+						break;
+					}
+				}
+			}
+			return {
+				leftWing: map.pickWorld(-5, 480),
+				rightWing: map.pickWorld(1605, 480),
+				farOcean: map.pickWorld(10, 900),
+				sintang: map.pickWorld(600, 390),
+				ocean,
+			};
+		});
+		expect(picks.leftWing).toBeNull();
+		expect(picks.rightWing).toBeNull();
+		expect(picks.farOcean).toBeNull();
+		expect(picks.sintang).toEqual({ regionId: 319, island: 1 });
+		expect(picks.ocean).not.toBeNull();
+		const readout = page.locator('.region-readout');
+		const cameraBefore = (await attrs(page))['data-camera'];
+		await page.mouse.move(picks.ocean?.x ?? 120, picks.ocean?.y ?? 120);
+		await page.waitForTimeout(250);
+		await expect(readout).not.toHaveClass(/visible/);
+		await page.mouse.click(picks.ocean?.x ?? 120, picks.ocean?.y ?? 120);
+		await page.waitForTimeout(400);
+		expect((await attrs(page))['data-camera']).toBe(cameraBefore);
+		expect(errors).toEqual([]);
+	});
+});
+
+test.describe('Tall-viewport vertical caps', () => {
+	test.use({
+		viewport: { width: 1200, height: 1600 },
+		deviceScaleFactor: 1,
+		reducedMotion: 'reduce',
+	});
+
+	test('tall viewport samples vertical context in caps and 16:9 ignores the caps texture', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		// Synthetic vertical-context texture: bright north (top rows, high relief
+		// luminance) and dark south (bottom rows). The relief shader maps cap.r/G/B
+		// to coast, land coverage and relief luminance.
+		const caps = new PNG({ width: 64, height: 64 });
+		for (let y = 0; y < 64; y++) {
+			for (let x = 0; x < 64; x++) {
+				const o = (y * 64 + x) * 4;
+				caps.data[o] = 200;
+				caps.data[o + 1] = 255;
+				caps.data[o + 2] = y < 32 ? 255 : 0;
+				caps.data[o + 3] = 255;
+			}
+		}
+		const capsPng = PNG.sync.write(caps);
+		const context = page.context();
+		const capture = async (
+			width: number,
+			height: number,
+			syntheticCaps: boolean,
+		): Promise<{ png: PNG; errors: string[]; capsRequests: number }> => {
+			const tab = await context.newPage();
+			await tab.setViewportSize({ width, height });
+			const errors = collectErrors(tab);
+			let capsRequests = 0;
+			if (syntheticCaps) {
+				await tab.route(
+					'**/shaders/textures/indonesia-big-2026-vertical-context.png',
+					async (route) => {
+						capsRequests++;
+						await route.fulfill({
+							status: 200,
+							contentType: 'image/png',
+							body: capsPng,
+						});
+					},
+				);
+			}
+			await tab.goto('/explore');
+			await expect(tab.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+			await tab.mouse.move(5, height - 5);
+			await tab.waitForTimeout(200);
+			const dataUrl = await tab
+				.locator('canvas.map')
+				.evaluate((node) => (node as HTMLCanvasElement).toDataURL('image/png'));
+			await tab.close();
+			return {
+				png: PNG.sync.read(Buffer.from(dataUrl.split(',')[1], 'base64')),
+				errors,
+				capsRequests,
+			};
+		};
+		const tall = await capture(1200, 1600, true);
+		expect(tall.png.width).toBe(1200);
+		expect(tall.png.height).toBe(1600);
+		expect(tall.capsRequests).toBeGreaterThan(0);
+		const landingError = (line: string) => !line.includes('image') && !line.includes('Image');
+		expect(tall.errors.filter(landingError)).toEqual([]);
+		const lumaBand = (image: PNG, y0: number, y1: number) => {
+			let sum = 0;
+			let count = 0;
+			let min = Infinity;
+			let max = -Infinity;
+			for (let y = y0; y < y1; y += 4) {
+				for (let x = 40; x < image.width - 40; x += 4) {
+					const o = (y * image.width + x) * 4;
+					const value =
+						0.2126 * image.data[o] + 0.7152 * image.data[o + 1] + 0.0722 * image.data[o + 2];
+					sum += value;
+					count++;
+					if (value < min) min = value;
+					if (value > max) max = value;
+				}
+			}
+			return { mean: sum / count, min, max };
+		};
+		// At 1200x1600 the north/south caps bands are ~440 CSS px tall and span
+		// the full width; the synthetic texture makes north brighter than south.
+		const top = lumaBand(tall.png, 20, 250);
+		const bottom = lumaBand(tall.png, 1350, 1580);
+		expect(top.mean).toBeGreaterThan(bottom.mean + 8);
+		expect(top.max - top.min).toBeGreaterThan(4);
+		// At 16:9 the caps branch is a no-op: replacing vertical-context.png must
+		// not change any pixel.
+		const wideBaseline = await capture(1600, 960, false);
+		const wideSynthetic = await capture(1600, 960, true);
+		expect(wideBaseline.errors.filter(landingError)).toEqual([]);
+		expect(wideSynthetic.errors.filter(landingError)).toEqual([]);
+		expect(wideSynthetic.capsRequests).toBeGreaterThan(0);
+		let maxDiff = 0;
+		for (let i = 0; i < wideBaseline.png.data.length; i++) {
+			const diff = Math.abs(wideBaseline.png.data[i] - wideSynthetic.png.data[i]);
+			if (diff > maxDiff) maxDiff = diff;
+		}
+		expect(maxDiff).toBe(0);
+	});
+});
+
+test.describe('Terrarium PNG tile decoding', () => {
+	test('exact decoder matches pngjs samples and heights for real RGB and synthetic RGBA tiles', async () => {
+		const realPath = path.join(ROOT, 'e2e/fixtures/terrarium-toraja/8/209/128.png');
+		const realBytes = new Uint8Array(fs.readFileSync(realPath));
+		expect(realBytes[25]).toBe(2);
+		const realPng = PNG.sync.read(fs.readFileSync(realPath));
+		const realDecoded = await decodeTerrariumTile(realBytes);
+		expect(realDecoded.width).toBe(256);
+		expect(realDecoded.height).toBe(256);
+		expect(Array.from(realDecoded.rgb.slice(0, 12))).toEqual([
+			129, 137, 0, 129, 131, 0, 129, 115, 0, 129, 108, 0,
+		]);
+		const heightAt = (o: number) => {
+			const metres =
+				realPng.data[o] * 256 + realPng.data[o + 1] + realPng.data[o + 2] / 256 - 32768;
+			return Math.min(255, Math.round(3.6 * Math.sqrt(Math.max(0, metres))));
+		};
+		let mismatches = 0;
+		let minR = 255;
+		let maxR = 0;
+		let heightMismatches = 0;
+		for (let i = 0; i < 256 * 256; i++) {
+			const o = i * 3;
+			const q = i * 4;
+			for (let c = 0; c < 3; c++) {
+				if (realDecoded.rgb[o + c] !== realPng.data[q + c]) mismatches++;
+			}
+			if (realPng.data[q] < minR) minR = realPng.data[q];
+			if (realPng.data[q] > maxR) maxR = realPng.data[q];
+			if (realDecoded.heights[i] !== heightAt(q)) heightMismatches++;
+		}
+		expect(mismatches).toBe(0);
+		expect(heightMismatches).toBe(0);
+		// The kept tile spans R=126..133, crossing the 127/128 high-byte step.
+		expect(minR).toBeLessThanOrEqual(127);
+		expect(maxR).toBeGreaterThanOrEqual(128);
+		expect(decodeTilePixels(new Uint8Array([127, 255, 255]))[0]).toBe(0);
+		expect(decodeTilePixels(new Uint8Array([128, 0, 0]))[0]).toBe(0);
+		expect(decodeTilePixels(new Uint8Array([129, 0, 0]))[0]).toBe(58);
+
+		const synthetic = terrariumTilePng();
+		expect(synthetic[25]).toBe(6);
+		const syntheticPng = PNG.sync.read(synthetic);
+		const syntheticDecoded = await decodeTerrariumTile(
+			new Uint8Array(synthetic.buffer, synthetic.byteOffset, synthetic.byteLength),
+		);
+		let syntheticMismatches = 0;
+		for (let i = 0; i < 256 * 256; i++) {
+			const o = i * 3;
+			const q = i * 4;
+			for (let c = 0; c < 3; c++) {
+				if (syntheticDecoded.rgb[o + c] !== syntheticPng.data[q + c]) syntheticMismatches++;
+			}
+		}
+		expect(syntheticMismatches).toBe(0);
+
+		await expect(decodeTerrariumTile(new TextEncoder().encode('not-a-png'))).rejects.toThrow();
+		await expect(
+			decodeTerrariumTile(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0])),
+		).rejects.toThrow();
+		await expect(decodeTerrariumTile(realBytes.slice(0, realBytes.length - 24))).rejects.toThrow();
+	});
+});
