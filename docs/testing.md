@@ -1,31 +1,29 @@
-<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
+<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
 
 # Testing and verification
 
 ## Commands
 
-| Command                                 | What it runs                                                                                                                                                                                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables `lint.options.typeAware` and `typeCheck`. Generated JSON under `src/lib/data/*.generated.json`, build output and test output are ignored by Oxfmt. |
-| `pnpm build`                            | `vp build`: SvelteKit + adapter-static static production build into `build/`.                                                                                                                                                                   |
-| `pnpm test:e2e`                         | `playwright test`: starts `pnpm dev --host 127.0.0.1 --port 4173 --strictPort` as webServer, runs Chromium tests serially with a 120 s per-test timeout.                                                                                        |
-| `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                                      |
-| `pnpm exec playwright install chromium` | Install/update the Playwright browser if the cache is empty. Chromium 1260 / Chrome for Testing 161.0.8219.4 is installed on this host.                                                                                                         |
+| Command                                 | What it runs                                                                                                                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables type-aware lint and type check. Generated JSON under `src/lib/data/*.generated.json`, build output and test output are ignored by Oxfmt. |
+| `pnpm build`                            | `vp build`: SvelteKit + adapter-static production build into `build/`.                                                                                                                                                                |
+| `pnpm test:e2e`                         | `playwright test`: starts `pnpm dev --host 127.0.0.1 --port 4173 --strictPort`, runs 30 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                           |
+| `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                            |
+| `pnpm exec playwright install chromium` | Install/update the Playwright browser if the cache is empty. Chromium 1260 / Chrome for Testing 161.0.8219.4 is installed on this host.                                                                                               |
 
 Vite+ allows one dev server per project. Stop a manual `pnpm dev` before `pnpm test:e2e`. Playwright shuts its own webServer down; check ports 4173 and 4174 if a run is interrupted.
 
-## Playwright configuration
+## Playwright configuration and determinism
 
-`playwright.config.ts`:
+`playwright.config.ts`: `testDir: './e2e'`, one worker, `retries: 0` outside CI, `timeout: 120_000`, base Chromium project with `1600x960`, per-test viewport/DPR/reduced-motion overrides; `webServer.command` runs dev on `127.0.0.1:4173` with `reuseExistingServer` outside CI; `trace: 'on-first-retry'`.
 
-- `testDir: './e2e'`, one worker, `retries: 0` outside CI, `timeout: 120_000`.
-- Base project: Chromium with Desktop Chrome settings and an explicit `1600x960` viewport for the q4UL7 reference. Tests that need other viewports or DPR use per-describe `test.use({ viewport, deviceScaleFactor })` or `page.setViewportSize`.
-- `webServer.command` runs the dev server on `127.0.0.1:4173`, `reuseExistingServer` is true outside CI, timeout 120 s.
-- `trace: 'on-first-retry'`.
+- **Terrarium stub and kept fixture:** `e2e/helpers.ts` intercepts every `elevation-tiles-prod/terrarium` request inside the page (including worker fetches) and returns a valid deterministic 256x256 PNG tile by default. `stubTorajaTerrarium` instead serves 28 kept real Mapzen Terrarium z8 PNGs for the Tana Toraja 6.5x field (`e2e/fixtures/terrarium-toraja/8/209..215/128..131.png`, ~3.0 MB, test-only and never shipped) and records requested URLs. `breakTerrarium` returns an invalid image body so fetch succeeds and decode fails deterministically without relying on the network; `breakMidRelief` does the same for the lazy mid-relief PNG.
+- **QA fixtures:** `e2e/fixtures/zoom-qa/` holds byte-identical copies of `zoom-qa.json`, the nine QA field textures and the three reference PNGs. They are test fixtures only; the app never imports them. The fixture tests route `/__zoomqa__/**` to these files (and to the production overview/coverage/wings/mid textures).
+- **Headless Chromium/SwiftShader:** tests assert no console errors or page errors and treat WebGL driver warnings as non-errors. The tile/mid failure paths intentionally decode invalid image bodies; their tests filter expected image-decode console lines. SwiftShader is slow at deep zoom, so fixture tests use exact QA bindings and live zoom tests use reduced motion or wait on published QA attributes; follower flights still complete within test timeouts.
+- **Dev-only hooks:** `ExploreMap.svelte` exposes `window.__explonusaMap` only when `import.meta.env.DEV` for Playwright camera control and direct API assertions. Live state is read from `data-*` attributes on `main.explore`: camera, home scale, zoom mode, definition, field source/z/revision/rect, terrain source/z/step, accepted/requested/stale counts, worker rejected/restart counts, mid status, reduced motion, still time, resolve, prior activity and worker/terrain errors. Production builds do not expose the window hook or test fixtures.
 
-Headless Chromium renders WebGL with SwiftShader in this environment. 4K home loads still complete in about 1.4 s and 4K-buffer DPR tests run in about 1.3-1.4 s each; hover/tide animation at 3440x1440 is slower, so the engine's software-renderer throttle limits active pass-2 redraws to roughly 15 fps. The GL driver emits non-error `ReadPixels` stall warnings; tests collect only `console.error` and page errors, not warnings or Vite debug logs.
-
-## Test files
+## Test files (30 tests)
 
 ### `e2e/smoke.spec.ts` (1 test)
 
@@ -33,73 +31,114 @@ Landing `/` renders the Manrope hero heading, Explonusa wordmark and an `Explore
 
 ### `e2e/explore.spec.ts` (5 tests)
 
-All keep the 1600x960 q4UL7 contract and fail on any console error or uncaught page error:
+All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 
-1. **`/explore loads with a live WebGL map and all overlays, without errors`** checks ready state, five labels, 14 pins, search, Explore with AI dock, Map tools, credits, `500 km` scale, WebGL context not lost, at least 1600x960 backing buffer and a non-zero centre pixel.
-2. **`searching for Bali returns results and selecting opens the Bali guide`** checks combobox open/results/active option, selects `Bali`, checks guide heading and 3 stops, closes/fits, searches `Sintang`, selects `Kabupaten Sintang`, checks visible readout and the responsive 50 km ruler.
-3. **`hovering and picking a region drives the veil and readout, then fit resets it`** moves to screen `(600, 390)` (Kabupaten Sintang, id 319), checks hover readout/opacity and `500 km`; clicks it, expects `100 km` at 1600 z=8 under the 220 px ruler rule and enabled Zoom out; Fit restores `500 km`, disabled Zoom out and hidden readout.
-4. **`zoom controls zoom in, update the scale bar, and zoom back out`** checks `500 km` -> `250 km` -> `500 km` and Zoom out enabled state.
-5. **`Explore with AI answers locally and opens the matching guide`** submits `dive spots`, expects the guide heading and CTA.
+1. **`/explore loads with a live WebGL map and all overlays, without errors`** checks ready state, five labels, 14 pins, search, Explore with AI dock, Map tools, credits, `500 km` scale, WebGL not lost, ≥1600x960 buffer and non-zero centre pixel.
+2. **`searching for Bali returns results and selecting opens the Bali guide`** checks combobox results/active option, Bali guide heading + 3 stops, close/Fit, searches `Sintang`, selects `Kabupaten Sintang`, checks visible readout and the updated 50 km ruler for the uncapped ~12.8x focus zoom.
+3. **`hovering and picking a region drives the veil and readout, then fit resets it`** moves to `(600,390)` (Sintang id 319), checks hover readout/opacity and `500 km`; clicks, expects the new approved zoom-focus `50 km` ruler and enabled Zoom out; Fit restores `500 km`, disabled Zoom out and hidden readout.
+4. **`zoom controls zoom in, update the scale bar, and zoom back out`** checks `500 km` -> `250 km` -> `500 km` and Zoom out state.
+5. **`Explore with AI answers locally and opens the matching guide`** submits `dive spots`, expects guide heading + CTA.
 
 ### `e2e/responsive.spec.ts` (9 tests)
 
-**Reference frames at DPR1 (4 tests).** Parameterized over `D1JdwJ` 1920x1080, `PtrnB` 2560x1440, `fcLEM` 3840x2160 and `k6Cz7l` 3440x1440. Each checks against the Pen frame geometry:
+**Reference frames at DPR1 (4 tests).** Parameterized over `D1JdwJ` 1920x1080, `PtrnB` 2560x1440, `fcLEM` 3840x2160, `k6Cz7l` 3440x1440. Checks nav/search, composer/chips/ask bar, tools/zoom stack, position/ruler/credits, ambient gradients, five island label centres/font/tracking, all 14 pin centres/ring sizes/cores, live WebGL pixels/former flat-bar areas, ultrawide wing land brightness at CSS `(3280,1000)`, and zero console/page errors. Home/Fit still uses the responsive pair.
 
-- Navigation origin/width and 314x44 search pill; composer frame origin/size, 128 px height, 691/760 px width, ask bar origin/size, prompt row centered 16 px above the ask bar, chip heights.
-- Tools origin/width, layers and fit buttons at +0/+58 and zoom stack at +116 (48x98).
-- Position block origin/width, ruler origin/width/label, credits text origin and right-edge inset alignment.
-- Ambient dawn and ocean-depth heights/positions.
-- Five island label centres, computed font size and tracking.
-- All 14 pin centres, ring widths/heights, core widths/heights and core centring, using the Pen frame scale and centre. Ring sizes verify `min(sqrt(s),1.2)`.
-- Canvas buffer equals CSS size at DPR1, WebGL not lost, centre sea and two samples inside the old static flat-bar zones are not `#040a15` (`[4,10,21]`), and at 3440x1440 a wing sample at CSS `(3280, 1000)` is clearly brighter than open sea (proving `u_wings` context is visible outside the 0..1600 atlas).
-- Zero console errors/page errors.
-
-**DPR-scaled buffers (2 tests).**
-
-- CSS 2560x1440 at `deviceScaleFactor: 1.5`: buffer exactly 3840x2160, QHD pin centres/layout, live pixels, `500 km`.
-- CSS 1920x1080 at `deviceScaleFactor: 2`: buffer exactly 3840x2160, Full HD pin centres/layout, live pixels, `500 km`.
+**DPR-scaled buffers (2 tests).** CSS 2560x1440 at 150% -> 3840x2160 buffer, QHD layout/pins/live pixels, `500 km`; CSS 1920x1080 at 200% -> 3840x2160 buffer, Full HD layout/pins/live pixels, `500 km`.
 
 **Resize, fit and edge picking (3 tests).**
 
-- **Resize while zoomed:** At 1920x1080 click screen `(720, 432)` (world 600,390 = Sintang), wait for camera z=8, visible Sintang readout and `50 km`. Resize to 2560x1440; `data-home-scale` changes 1.2 -> 1.6, buffer becomes 2560x1440, camera `(x,y,z)` is preserved within 0.01/0.0001, pointer moves into the empty left edge to clear hover and the selected Sintang readout stays visible, ruler stays `50 km`. Fit Indonesia returns camera `(800,480,1)`, hides the readout, restores `500 km` and all QHD pin centres.
-- **Resize at home:** Start Full HD, resize to QHD then Ultrawide; camera stays `(800,480,1)`, `data-home-scale` updates 1.2 -> 1.6 -> 1.8, all 14 pin centres refit to each new Pen frame and the ruler switches 500 km -> 250 km at Ultrawide.
-- **Ultrawide edge picking:** At 3440x1440 hover/click in the left wing `(100,720)` and right wing `(3340,720)` never shows the readout and leaves the camera at home (no wrapped ids). Interior `(1360,558)` maps to Sintang, shows readout, click zooms to z=8. Dynamic import of `src/lib/data/regions.ts` verifies CPU fallback: `pickRegionByGeometry(-5,480)` and `(1605,480)` return null, and `(600,390)` returns region 319.
+- **Resize while zoomed:** At 1920x1080 click `(720,432)` (Sintang), wait for camera z≈12.5971, visible Sintang readout and `50 km`. Resize to 2560x1440; home scale 1.2->1.6, buffer becomes 2560x1440, camera x/y/z preserved within 0.01/0.0001, pointer moved to empty left edge, selected Sintang readout stays visible and ruler becomes `25 km` (deeper zoom + QHD scale). Fit returns `(800,480,1)`, hides readout, restores `500 km` and QHD pins.
+- **Resize at home:** Full HD -> QHD -> Ultrawide keeps `(800,480,1)`, updates `data-home-scale` 1.2->1.6->1.8, refits pins and switches ruler 500->250 km at Ultrawide.
+- **Ultrawide edge picking:** At 3440x1440 left wing `(100,720)` and right wing `(3340,720)` hover/click never show readout and leave camera at home; interior Sintang `(1360,558)` picks and click zooms to the approved focus z≈12.1867. Dynamic import checks CPU fallback: `pickRegionByGeometry(-5,480)`/`(1605,480)` null, `(600,390)` region 319.
+
+### `e2e/zoom.spec.ts` (15 tests)
+
+**Zoom QA fixture renders (2 tests).**
+
+1. **`three approved presets match zoom-qa reference PNGs through the real shader pipeline`** calls the dev-only `qa-fixture.ts` harness at 1920x1080 DPR1, 1.78 s with UI excluded, binding the exact QA JSON relief/tide dictionaries and QA textures through the approved zoom shader pair and identity display blit. It decodes actual vs reference PNG and checks mean RGB channel error ≤1/255, fraction of channels >5 ≤0.01%, and max channel difference ≤160. Measured on this SwiftShader host:
+   - `BGhzu` West Kalimantan 4x: max channel 24, mean RGB 0.0290/0.0350/0.0402, 30 channels >5, 6 >10 (of 6,220,800).
+   - `ObV6s` Sintang 8x: max 141, mean 0.0215/0.0409/0.0460, 234 >5, 171 >10.
+   - `zs9IT` Badung 24x: max 114, mean 0.5586/0.5709/0.5801, 134 >5, 53 >10.
+     These residuals are larger than the design agent's reported max 1/3/7; the diff images show tiny ±1–3 RGB shifts across smooth gradients plus isolated high-gradient surf/coast outliers, consistent with GPU/SwiftShader floating-point differences vs the Pen export, not layout/orientation errors. All three pass the stated thresholds with means <1/255 and >99.99% of channels within 5/255.
+2. **`Fit parity vs responsive stays within 2/255 at the five responsive sizes`** renders both shader pairs at Fit with equivalent home masks/sampler settings in `qa-fixture.ts` at 1600x960, 1920x1080, 2560x1440, 3840x2160, 3440x1440 and asserts max channel difference ≤2. Measured max 0,1,0,0,1; all channels within 2.
+
+**Live zoom worker and terrain (11 tests, all at 1920x1080 DPR1 reduced motion unless noted).**
+
+3. **West Kalimantan 4x** sets the QA camera, waits for the worker field rect `474.600,235.150,532.800,299.700`, asserts `data-definition="0.8871542"`, zoom mode, worker field z4, mid terrain z7 step1, workerMid ready, live canvas pixel non-dark, and zero Terrarium tile requests.
+4. **Sintang 8x and Badung 24x** set each QA camera, stream stubbed tiles, wait for worker field + local terrain, assert Sintang terrain z8/step0.5/definition1 and Badung terrain z10/step0.125/definition1; hover at `(1150,647)` and `(979,543)` shows Sintang/Badung readout, and `map.pickClient` returns `{319,1}` / `{276,15}`.
+5. **1.12x/5.6x/160x transitions** set z1.12 (responsive, definition0, field home, mid idle), z1.13 (zoom, worker field, definition ≈0.0000912), z5.6 (definition1, field z5.6), z160 (zoom field z160, definition1, ruler `2 km`), then Fit (responsive, home field, camera `(800,480,1)`, `500 km`, Zoom out disabled).
+6. **Tile and mid failure fallbacks** breaks Terrarium tiles: at Sintang the worker still produces a field, mid relief is ready, `data-terrain-source="mid"`, terrain z7/step1/definition1, detail accepted 0 and the terrain error is recorded. A second page also breaks mid-relief: at West 4x workerMid is failed, terrain source overview, definition0, terrain z0, detail accepted0. Both stay live without uncaught page errors; expected image-decode console lines are filtered.
+7. **Rapid pan stale replies** requests Sintang field, waits for `data-field-requested="1"` (request sent before worker reply), immediately moves to Badung 24x; asserts final camera/field rect is Badung `814.600,668.025,88.800,49.950`, requested ≥2, stale mask replies ≥1, no errors.
+8. **Reduced motion and normal DEM fade** under reduced motion snaps a 500 ms flight immediately, observes `data-reduced-motion="true"`, `data-still-time="1.7800"`, `data-prior-active="false"`, `data-resolve="1.0000"`; switches to `no-preference`, moves to 4x and samples attributes: sees `priorActive=true` with resolve below 1 (under slow SwiftShader a frame can exceed the 420 ms window, so the fade may advance in one rendered step) and settles at `priorActive=false`, resolve1, terrain mid.
+9. **Resize with selection and Fit on ultrawide** starts at Sintang 8x local, clicks projected world `(600,390)` to select Sintang, moves pointer away (selection readout persists), captures camera (z>8), resizes to 2560x1440 and asserts camera preserved, selection readout still visible, field accepted count increases for the new buffer/view; resizes to 3440x1440 and clicks Fit Indonesia: responsive mode, home field, camera `(800,480,1)`, `250 km`, readout hidden, wing pixel at `(3280,1000)` visibly brighter than open sea and not flat `#040a15`.
+10. **Stale worker protocol reply** intercepts the first dev worker script (`masks.worker.ts?worker_file&type=module`) and serves a fake old-protocol worker that replies with `protocol: 0` and zero masks. The pipeline must reject the reply, terminate the stale worker, spawn a fresh worker once with `worker_retry=1`, replay the Sintang mask job, and recover: `data-worker-rejected="1"`, `data-worker-restarts="1"`, `data-field-accepted="1"`, worker field rect `616.800,308.075,266.400,149.850`, `terrainSource="local"`, no worker error and no console/page errors. The route records exactly one non-retry worker request and at least one `worker_retry=1` request.
+11. **Same-view re-request after stale in-flight field** requests Sintang 8x, waits until `data-field-requested="1"` (before the reply), immediately snaps to Fit so the reply is epoch-stale, then returns to the identical Sintang 8x camera/buffer. Asserts the rejected pending key is released and a fresh worker field arrives (`fieldRequested>=2`, `staleMaskReplies>=1`, worker Sintang rect, accepted field).
+12. **Tana Toraja 6.5x real-tile smoothness regression** runs at 1920x1008 DPR1 reduced motion with `stubTorajaTerrarium` (real z8 tiles, no network). It selects region 416 and flies to camera `830.6800,469.2474,6.5000`, waiting for worker field `832.878,412.229,327.877,172.135`, local terrain z8/step `0.500000`, definition `1.0000000`, settled fade, 28 kept tile requests, no terrain/worker errors. It captures the raw canvas PNG and computes luminance Laplacian statistics over all interior pixels: clean SwiftShader render measured mean `9.800`, p95 `38.34`, fraction >40 `0.0470`; test bounds are mean ≤14, p95 ≤60, fraction >40 ≤0.09. The reported noisy screenshot measured mean ~`18.85` full (central crop `23.38`), p95 ~`100.7`/`115.2`, >40 fraction ~`0.128`/`0.159`, so it fails these bounds. This exercises the live worker + tile decode/resample + `encodeRelief` + raw upload + approved zoom relief shader path without changing assets or adding smoothing.
+13. **Ocean and out-of-home picks** at Sintang 8x verifies `pickWorld(-5,480)`, `(1605,480)`, `(10,900)` return null, land `(600,390)` returns `{319,1}`, finds an ocean screen point where `pickClient` is null, hovers/clicks it with no readout and no camera move, and no errors.
+
+**Tall-viewport vertical caps (1 test, 1200x1600 DPR1 reduced motion context).**
+
+14. **`tall viewport samples vertical context in caps and 16:9 ignores the caps texture`** serves a synthetic 64x64 `vertical-context.png` (bright relief top half, dark bottom half, full land coverage) and opens `/explore` at Fit in three pages: 1200x1600 with synthetic caps, 1600x960 baseline, and 1600x960 with synthetic caps. At 1200x1600 it asserts the caps texture was requested, no console/page errors, the north caps band luminance exceeds the south band by >8 and varies vertically by >4, proving `u_caps` is bound and sampled from `vertical-context.png` in both halves. At 1600x960 it asserts the synthetic-caps page is pixel-identical to the baseline (max channel diff 0), proving the caps branch is inactive at 16:9. The test does not modify assets or stub the real check: manual dev/preview captures use the real `vertical-context.png`.
+
+**Exact Terrarium PNG tile decoding (1 test).**
+
+15. **`exact decoder matches pngjs samples and heights for real RGB and synthetic RGBA tiles`** reads the kept real Terrarium tile `e2e/fixtures/terrarium-toraja/8/209/128.png` (PNG color type 2) and runs `decodeTerrariumTile` directly: asserts first RGB samples `[129,137,0,129,131,0,129,115,0,129,108,0]`, every one of the 65,536 RGB samples matches `pngjs` byte-for-byte, every height matches the `3.6*sqrt(max(0, metres))` formula, and the tile spans R=126..133 crossing the 127/128 high-byte boundary (plus direct `decodeTilePixels` boundary checks `[127,255,255]→0`, `[128,0,0]→0`, `[129,0,0]→58`). It also decodes `terrariumTilePng()` (PNG color type 6 RGBA) and checks every RGB sample against `pngjs`, then verifies non-PNG, truncated-header and truncated-body inputs reject. The existing tile-failure test continues to cover corrupt non-PNG fallback to mid relief through the live worker.
 
 ## Deterministic coordinates
 
-World is 1600x960 with top-left origin. The engine publishes `data-camera="x,y,z"` and `data-home-scale="s"` on `main.explore` from `discovery.mapView` for resize/DPR checks. Projection: `screenX = W/2 + (worldX-800)*s*z`, `screenY = H/2 + (worldY-480)*s*z` at camera `(800,480)`.
+- **q4 public frame:** 1600x960 top-left; `screenX = W/2 + (worldX-800)*s*z`, `screenY = H/2 + (worldY-480)*s*z` at camera `(800,480)`. At 1600x960 Sintang `(600,390)` -> `(600,390)`; at 1920x1080 `s=1.2` -> `(720,432)`; at 2560x1440 -> `(960,576)`; at 3840x2160 -> `(1440,864)`; at 3440x1440 -> `(1360,558)`.
+- **BIG zoom camera presets:** convert QA `cameraTopLeft [L,T,w,h]` CPU BIG to q4 public centre `cx=L+w/2`, `cy=T+h/2`, camera `{x: cx/1.2, y: (cy+64.8)/1.2, z}`. West Kalimantan 4x center BIG `(741,385)` -> q4 `(617.5,374.8333)`, field CPU `[474.6,235.15,532.8,299.7]`; Sintang 8x center BIG `(750,383)` -> q4 `(625,373.1667)`, field `[616.8,308.075,266.4,149.85]`; Badung 24x center BIG `(859,693)` -> q4 `(715.8333,631.5)`, field `[814.6,668.025,88.8,49.95]`. UI pointer pixels for QA frames are `(1150,647)` and `(979,543)`; screen-space coordinates for app screenshots remain 1920x1080.
+- Fit big rect at `WxH`: `width=max(1920,960*W/H)`, `height=width*H/W`, centered `(960,511.2)`, converted back to GL `[L,960-T-h,w,h]`.
 
-- At 1600x960 (`s=1`) Sintang `(600,390)` -> `(600,390)`.
-- At 1920x1080 (`s=1.2`) Sintang -> `(720,432)`.
-- At 2560x1440 (`s=1.6`) Sintang -> `(960,576)`.
-- At 3840x2160 (`s=2.4`) Sintang -> `(1440,864)`.
-- At 3440x1440 (`s=1.8`) Sintang -> `(1360,558)`; atlas left edge world x=0 is at CSS x=280, right edge x=1600 is at CSS x=3160, so x<280 and x>3160 are wings and must not pick.
+## QA record for the zoom-detail round
 
-## QA record for the responsive round
+- `pnpm check`: all files formatted, no lint warnings/errors, no type errors (final output reported in the completion report).
+- `pnpm build`: clean production build; adapter-static writes `build/` (final output/size reported).
+- `pnpm test:e2e`: 30 passed (2.4m) against the final tree (15 prior tests + 15 zoom tests). Existing expectations updated only where the new approved zoom behavior changed them: Sintang click focus zoom is now ~12.6x/12.19x (not capped at 8), giving `50 km` at 1600x960/1920x1080, `25 km` after QHD resize, and 160x ruler `2 km`.
+- Fixture comparison metrics (SwiftShader, 1920x1080 DPR1, t=1.78): see the three entries above; thresholds mean ≤1/255, channels >5 ≤0.01%, max ≤160/255. Fit parity max diff 0/1/0/0/1 across the five responsive sizes (threshold ≤2/255).
+- Live terrains verified: West 4x mid z7 definition `0.8871542` with zero tile requests; Sintang 8x local z8 step0.5; Badung 24x local z10 step0.125; pointer IDs `(1150,647)->319/1`, `(979,543)->276/15`.
+- Reduced motion freezes `still=1.78` and skips the DEM prior fade; normal motion observes `priorActive=true` with resolve below 1 before settling at resolve1; under slow SwiftShader a rendered frame can span the whole 420 ms window. Rapid pan rejects stale worker replies (`stale-mask-replies>=1`) and accepts only the latest field.
+- Screenshots/fixture renders saved during this round (temp opencode directory `/private/var/folders/7g/3wqwt7tx6hgfctv78rhq85zm0000gn/T/opencode/`): QA fixture renders `fixture-BGhzu.png`, `fixture-ObV6s.png`, `fixture-zs9IT.png`; amplified difference maps `diff-BGhzu.png`, `diff-ObV6s.png`, `diff-zs9IT.png`; live app zoom screenshots `explonusa-zoom-kalbar-4x.png`, `explonusa-zoom-sintang-8x.png`, `explonusa-zoom-badung-24x.png` (plus earlier `live-*.png` scratch captures). Pen document remained open and unmodified throughout; no design files were written.
+- Watchlist checks: terrain orientation matches the Pen references (no mirrored DEM); ridges stay anchored to world coordinates while terrain streams/fades (no texture scrolling/swimming; prior fade is world-space); worker crack closing prevents dark shared-border seams and live screenshots show no border cracks; ocean/foreign/wing picks return null and never wrap IDs; worker field arrival and DEM changes crossfade over 420 ms with immediate picking/UI (no hard jump on newly arriving fields in normal motion; reduced motion intentionally snaps).
+- Known fixture/residual note: the approved shader sources include an optional tall-viewport `u_caps` branch and the project copies the current approved design `responsive-relief.glsl` (8,702 B, SHA-256 `5af675c0...`) and `zoom-relief.glsl` (15,474 B, SHA-256 `62ebd10b...`) plus `vertical-context.png`; the 16:9 QA references disable that branch and remain matched within the thresholds above.
+- Responsive-relief asset sync and tall viewport check: copied the approved 8,702-byte `responsive-relief.glsl` byte-identically (cmp verified), loaded `vertical-context.png` when either relief shader declares `u_caps`, and bound `u_caps` in `renderRelief()` on unit 3 (fallback wings). Real dev and production preview renders at 1200x1600 (DPR1, reduced motion, real `vertical-context.png`) both showed north context (mainland Southeast Asia/Philippines) at the top and south context (Australia) at the bottom with no shader/console/page errors, no dev hook in preview and identical band luma (north 12.68, middle 29.58, south 9.85 mean); captures `explonusa-verify-tall-1200x1600-dev-raw.png`, `explonusa-verify-tall-1200x1600-dev-ui.png`, `explonusa-verify-tall-1200x1600-preview-raw.png`, `explonusa-verify-tall-1200x1600-preview-ui.png`. The synthetic caps test confirmed top > bottom +8 luminance and 16:9 baseline vs synthetic max channel diff 0; all 15 prior responsive/explore/smoke tests stayed green and Fit parity stayed 0/1/0/0/1 across the five sizes.
 
-- `pnpm check`: clean formatting, lint and type check (outputs reported in the final report).
-- `pnpm build`: clean production build, adapter-static writes `build/`; preview smoke loads `/explore` with WebGL ready.
-- `pnpm test:e2e`: 15 passed in 30.8 s during the responsive round (6 existing + 9 responsive tests).
-- Measured pin deviations against the Pen frames (DPR1): max 0.008 px at 1920x1080, 0.015 px at 2560x1440, 0.014 px at 3840x2160, 0.015 px at 3440x1440. Max ring-size deviation 0.015 px.
-- Measured ruler widths: 159.28 px (Pen 159), 212.38 px (Pen 212), 159.28 px (Pen 159), 119.45 px (Pen 119), with labels 500 km, 500 km, 250 km, 250 km.
-- Measured frame-relative anchors differ from the rounded Pen node coordinates by less than 1 px (CSS vw/vh fractional values: navigation y 24.84/33.12/44/33.12, composer y 912.58/1259.44/1968/1259.44, tools y 781.58/1128.44/1837/1128.44, position y 951.58/1298.44/2007/1298.44, credits text y 1033.59/1380.45/2089.01/1380.45).
-- Pen frame `PtrnB` (QHD) is 298 px wide for Map position and 297 px for its scale frame, while the other frames use 252/244 px. This is recorded as an anomaly; the app follows the formula width 252 px at all viewports, and the 212 px ruler extends naturally without clipping.
-- Pen exports were generated to temp PNGs without modifying or closing the open Pen document: `/private/var/folders/7g/3wqwt7tx6hgfctv78rhq85zm0000gn/T/opencode/pen-<id>.png/<id>.png` for `D1JdwJ`, `PtrnB`, `fcLEM`, `k6Cz7l`; scaled preview copies are `pen-<id>-view.png`.
-- Browser screenshots from the responsive app are saved as `/private/var/folders/7g/3wqwt7tx6hgfctv78rhq85zm0000gn/T/opencode/explonusa-responsive-1920x1080.png`, `-2560x1440.png`, `-3840x2160.png`, `-3440x1440.png`, `-2560x1440-dpr1.5.png`, `-1920x1080-dpr2.png` and `-resize-zoomed-2560x1440.png`.
-- Manual mobile regression check at 390x844 was retained from the previous round (no horizontal overflow, bottom-sheet panel, compact labels, short placeholder); responsive changes are scoped desktop >820 px.
+## Dev HMR and live-look verification (zoom noise follow-up)
+
+- **HMR reproduction:** a fresh dev page zoomed to 4x with the worker active was edited in place (backup, temporary change, restore preserving mtime). Editing `masks.worker.ts`, `tiles.ts`, `relief.ts`, `mask-graph.ts` or `masks.generated.json` triggered a Vite full page reload (`framenavigated` delta 2; server logged `page reload <file>`), and a temporary worker marker log plus response-text check confirmed the reloaded page fetched and ran the updated worker script. Editing unimported scratch files did not reload. Engine `.ts` edits triggered Svelte HMR component remount; instrumentation confirmed the old map's worker received `terminate()` and the new map started at Fit. With `?worker&url` the same full page reload held for each tested code file (`tiles.ts`, `relief.ts`, `mask-graph.ts`, `masks.worker.ts`). A stale-worker-retention gap in a _connected_ tab could not be reproduced; the stale worker handshake test covers a new main thread meeting an old/cached worker, while a tab that missed HMR entirely (old main bundle + old worker) needs a hard reload.
+- **Live-look check (real Terrarium network, 1920x1008 DPR1, motion on):** fresh dev and production preview both rendered the Tana Toraja place view (real pin click, panel open) at camera `830.6800,469.2474,6.5000`, worker field `832.878,412.229,327.877,172.135`, local z8 step `0.5`, definition `1`. Raw-canvas Laplacian metrics (mean / p95 / fraction >40) were dev place `9.550 / 37.04 / 0.0445`, preview place `9.534 / 36.97 / 0.0443`; dev 12x z9 step `0.25` `10.086 / 44.18 / 0.0564`, dev 24x z10 step `0.125` `10.145 / 46.68 / 0.0605`; preview 12x `9.766 / 42.60 / 0.0541`, preview 24x `9.808 / 44.82 / 0.0578`; dev other rugged places at 6.5x: Harau Valley `10.817 / 38.68 / 0.0472`, Baliem Valley `9.122 / 35.89 / 0.0427`, Lake Toba `11.938 / 45.83 / 0.0616`. Preview made 108 real Terrarium requests (28 z8, 40 z9, 40 z10) and exposed no dev hook. Compare approved references (mean): zs9IT `6.43`, B Ghzu `6.85`, ObV6s `9.33`; noisy user screenshot `18.85` mean / `100.67` p95 / `0.1284` >40 over the same full-frame metric (central crop `23.38 / 115.2 / 0.1595`). The clean live renders match the approved zs9IT/ObV6s ridge character and show no salt-and-pepper speckle; no smoothing was added and shaders/textures remain byte-identical.
+- **Captures (temp opencode directory):** dev `explonusa-verify-dev-toraja-place-raw.png`, `explonusa-verify-dev-toraja-place-ui.png`, `explonusa-verify-dev-toraja-12x-raw.png`, `explonusa-verify-dev-toraja-24x-raw.png`, `explonusa-verify-dev-harau-6.5x-raw.png`, `explonusa-verify-dev-baliem-6.5x-raw.png`, `explonusa-verify-dev-toba-6.5x-raw.png`; preview `explonusa-verify-preview-toraja-place-raw.png`, `explonusa-verify-preview-toraja-place-ui.png`, `explonusa-verify-preview-toraja-12x-raw.png`, `explonusa-verify-preview-toraja-24x-raw.png`; metrics JSON `verify-dev-metrics.json`, `verify-preview-metrics.json`.
+
+## Exact Terrarium PNG decoding verification (Helium color-management fix)
+
+- **Root cause in the old decoder:** the worker used `createImageBitmap` + OffscreenCanvas 2D `getImageData`. In Helium (`net.imput.helium` 0.23.1.1, Chromium 159.0.8154.107, ANGLE Metal Apple M1) that path color-converted/dithered tile PNG samples by ±1-2 even with `colorSpaceConversion:'none'`. On `8/209/128.png` true `pngjs` samples begin `[129,137,0],[129,131,0],[129,115,0],[129,108,0]` while Helium returned `[128,135,0],[129,131,0],[127,113,0],[131,107,0]`. Because Terrarium packs elevation as `R*256 + G + B/256 - 32768`, a ±1 shift in R injects ~256 m spikes; only streamed local Terrarium terrain was affected (mid relief, QA textures and typed-array masks are not high-byte coded). On the old Helium capture `helium-toraja-raw.png`, the full-frame Laplacian metric measured mean `21.495`, p99 `215.52`, >40 fraction `0.1431` (lead's land-focused metric `33.79 / 271` vs `13.91 / 120` on Chromium 161), while Chromium's `ui2-toraja-default-raw.png` measured `9.433 / 87.63 / 0.0434`.
+- **Decoder replacement:** `tiles.ts` now parses PNG signature/IHDR/IDAT directly, inflates concatenated IDAT with `DecompressionStream('deflate')`, unfilters scanlines filter 0..4 for 8-bit non-interlaced 256x256 color type 2/6, strips alpha, and decodes exact RGB heights with `3.6*sqrt(max(0, metres))`. No new runtime dependency; LRU cache, 66-tile budget, concurrency and abort behavior are unchanged. `decodeTerrariumTile` matched all 65,536 RGB samples and all derived heights of the real kept tile byte-for-byte against `pngjs` (R spans 126..133 crossing the 127/128 high-byte boundary), matched synthetic RGBA tile samples exactly, and rejected non-PNG/truncated inputs; the corrupt-tile worker test still falls back cleanly to mid relief.
+- **Helium after fix (real S3 tiles, 1920x1008 DPR1 motion on, fresh dev and production preview, no console/page errors):**
+  - Tana Toraja place 6.5x (local z8 step 0.5, field `832.878,412.229,327.877,172.135`, 28 tile requests): dev mean `10.727`, p95 `38.76`, p99 `94.92`, >40 `0.0477`; preview mean `9.880`, p95 `35.23`, p99 `78.66`, >40 `0.0405`.
+  - Tana Toraja 12x (local z9 step 0.25, 68 cumulative tile requests): dev `10.859 / 43.40 / 105.98 / 0.0554`; preview `11.358 / 46.21 / 114.11 / 0.0595`.
+  - Tana Toraja 24x (local z10 step 0.125, 108 cumulative tile requests): dev `11.118 / 45.84 / 109.95 / 0.0595`; preview `11.363 / 47.42 / 112.86 / 0.0619`.
+  - Bali guide view at camera `702.0174,628.7612,12.6494`, local z9 step 0.25: dev `7.308 / 19.17 / 61.63 / 0.0194`; preview `7.363 / 19.22 / 62.76 / 0.0195`.
+  - Banyuwangi region focus at camera `688.3289,625.5096,22.8647`, local z10 step 0.125: dev `8.577 / 27.10 / 77.30 / 0.0295`; preview `8.616 / 27.10 / 77.94 / 0.0297`.
+- **Chromium 161 confirmation (SwiftShader, same views, dev and preview, no errors):** Tana Toraja place dev `9.082 / 35.25 / 81.95 / 0.0408`, preview `8.889 / 34.68 / 78.23 / 0.0395`; 12x dev `10.164 / 44.70 / 111.22 / 0.0572`, preview `9.986 / 43.74 / 108.61 / 0.0557`; 24x dev `10.145 / 46.83 / 112.19 / 0.0609`, preview `9.984 / 45.77 / 110.58 / 0.0592`; Bali dev `6.187 / 17.88 / 62.01 / 0.0190`, preview `6.161 / 17.80 / 61.36 / 0.0188`; Banyuwangi dev `7.377 / 26.17 / 75.65 / 0.0286`, preview `7.403 / 26.29 / 76.09 / 0.0288`.
+- **Bali Jembrana / Pen `rrnes` acceptance view (Helium dev, 1600x960 motion on, real S3 tiles, no errors):**
+  - Literal specified q4 camera `699.3833,421.5500,70` (world hit region 331 Kabupaten Kapuas; field `824.037,431.926,30.446,18.267`, local z11 step `0.0625`, scale `10 km`, 24 tiles): mean `5.017`, p95 `12.35`, p99 `19.67`, >40 `0.0014`; at z35 `699.3833,421.5500,35` (local z10 step `0.125`, field `808.814,422.793,60.891,36.535`, scale `20 km`): `5.918 / 15.23 / 25.67 / 0.0029`.
+  - Corrected q4 camera `699.3833,625.5500,70` (matching prototype BIG `(839.26,685.86)` and world hit region 274 Kabupaten Jembrana; local z11 step `0.0625`, scale `10 km`, 24 tiles): `6.102 / 15.85 / 44.13 / 0.0119`; at z35 `699.3833,625.5500,35` (local z10 step `0.125`, scale `20 km`): `7.456 / 21.45 / 61.18 / 0.0206`.
+  - Note: the prompt's intermediate BIG `(839.26,441.06)` mapping lands in Kapuas; BIG y `685.86` maps to q4 y `625.55` in Kabupaten Jembrana. Both views were captured and are clean.
+- **Captures and metrics (temp opencode directory):** Helium/Chromium dev/preview captures follow `explonusa-fix-{dev|preview}-{helium|chromium}-{toraja-place-6.5x|toraja-12x|toraja-24x|bali|banyuwangi}-raw.png` plus `-toraja-place-6.5x-ui.png` pair screenshots; Jembrana Helium dev captures are `explonusa-fix-dev-helium-{jembrana-proto-70|jembrana-proto-35|jembrana-land-70|jembrana-land-35}-raw.png` plus `jembrana-proto-70-ui.png`/`jembrana-land-70-ui.png`; JSON metrics are `verify-fix-{dev|preview}-{helium|chromium}.json` and `verify-fix-jembrana-dev-helium.json`.
 
 ## What is not covered by automated tests
 
-- No Vitest/unit suite is configured; pure geometry, engine math and workers are covered indirectly by e2e, the build-time generator assertions and manual probes.
-- Mapzen Terrarium network detail and the worker-mask pipeline are opt-in and not exercised by e2e; the map makes no tile request.
-- Cross-browser coverage is Chromium only. WebGL1 fallback and Safari/Firefox behavior are implemented defensively but not automated here.
-- Zoom-detail shaders/DEM are deferred by scope; no tests expect detail above the magnification semantics.
-- Optional motion downscaling is not implemented; 4K hover animation under SwiftShader is slow rather than auto-downscaled.
-- No visual regression snapshot baseline is checked in; frame geometry assertions and exported-Pen visual comparison are the regression guard.
+- No Vitest/unit suite is configured; pure geometry/camera math and worker internals are covered indirectly by e2e, the generator assertions and manual probes.
+- Automated cross-browser coverage is Chromium 161 only; WebGL1/WebGL2 paths are both implemented, with the app preferring WebGL2 and the QA fixture harness using WebGL1. Manual Helium (Chromium 159, Metal) and production-preview checks are recorded above (including the exact PNG decode fix); Safari/Firefox are not automated.
+- Real Mapzen network variability is replaced by deterministic synthetic tiles (and the kept 28-tile Tana Toraja fixture for the smoothness regression and exact decoder test) in tests; manual live-network checks on dev and production preview in Helium and Chromium 161 confirmed real-tile Tana Toraja 6.5x/12x/24x, Bali, Banyuwangi, Jembrana and other rugged places in the app.
+- Tiles are capped at z12; behavior beyond z12 (160x magnification of z12 detail) is exercised for state/range but not compared to a reference image.
+- Optional motion downscaling is not implemented; deep-zoom SwiftShader rendering is slow rather than adaptive.
+- Mobile `<=820px` styles were preserved and previously manually checked; the 30-test suite focuses desktop responsive and zoom rounds.
+- No committed visual snapshot baseline is used; fixture reference thresholds and geometry assertions are the regression guard.
 
 ## When changing behavior
 
 1. Run `pnpm exec vp check --fix` for mechanical formatting/lint fixes, then `pnpm check`.
-2. Run `pnpm test:e2e` with no manual dev server running.
-3. Run `pnpm build` and verify `build/index.html` plus `build/_app/` exist.
+2. Run `pnpm test:e2e` with no manual dev server running (or run a single spec with `pnpm exec playwright test e2e/zoom.spec.ts -g "..."`).
+3. Run `pnpm build` and verify `build/index.html` plus `build/_app/` exist and QA fixtures are not shipped.
 4. If a doc section becomes inaccurate, update the doc and its stamp as described in `docs/index.md`.

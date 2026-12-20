@@ -1,4 +1,4 @@
-<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
+<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
 
 # Attribution
 
@@ -13,8 +13,11 @@ This file is the canonical attribution note. The same sources appear in the in-a
 ## Terrain and relief
 
 - **Mapzen Terrain Tiles** (Joerd): `https://github.com/tilezen/joerd/blob/master/docs/attribution.md`. SRTM and GMTED2010 courtesy of the **USGS**. Global ETOPO1 from **NOAA**.
-- The approved big-2026 overview, coverage, index, boundary and ultrawide-context textures (5,620,210 bytes total) are unmodified project assets copied from the design repository. Terrain tile fetching exists only in the opt-in `RefinementPipeline` / `tiles.ts` module; the default map makes no Mapzen request.
+- The approved big-2026 overview, coverage, index, boundary, ultrawide-context, mid-relief and vertical-context textures (11,994,388 bytes total) are unmodified project assets copied from the design repository. The original five textures total 5,620,210 bytes; `mid-relief.png` (5,039,189 bytes) and `vertical-context.png` (1,334,989 bytes) are the round's runtime zoom assets. The QA fixture textures and reference renders under `e2e/fixtures/zoom-qa/` are test-only copies and are not shipped.
 - **Ultrawide wings texture (`indonesia-big-2026-ultrawide-context.png`, 2304x1728, 351,976 bytes).** Added by the responsive relief shader outside the selectable BIG atlas. Per the approved responsive shader comments, the context strip holds 768 world units on either side of BIG with **Natural Earth 10m land** and **Mapzen Terrarium z6 relief** shaded at the home light: `R` = signed distance, `G` = fractional land, `B` = relief luminance. It supplies only visual context on `> 2:1` ultrawide viewports; picking never samples or selects it.
+- **Mid-relief bake (`indonesia-big-2026-mid-relief.png`, 4096x2458, 5,039,189 bytes).** Approved runtime bake made from Mapzen **Terrarium z7** over the whole BIG home `[0,-64.8,1920,1152]`, using the prototype relief encoder: `R = round(3.6*sqrt(nonnegative metres))`, `G` = sun shading, `B` = ridge amplitude. It is lazy-loaded above 1.12x as the mid terrain fallback until local streamed tiles refine it; it is never fetched at Fit or `z <= 1.12`.
+- **Streamed local DEM detail.** Above 1.12x the live worker streams Mapzen Terrarium tiles at z8..z12 through `tiles.ts` using the exact approved EPSG:4326 BIG registration, bounded by field resolution and a 66-tile budget. Tile PNG bytes are decoded exactly in the worker (PNG IHDR/IDAT inflate with `DecompressionStream` plus scanline unfiltering; no Canvas2D color management) so Terrarium's R high-byte elevation encoding is never shifted by browser color conversion/dithering. Missing tiles keep the z7 mid relief; missing mid relief falls back to overview alone. No tile requests are made at Fit or `z <= 1.12`, and no tiles deeper than z12 are requested. A test-only kept set of 28 real z8 Terrarium PNGs for the Tana Toraja 6.5x view (x 209..215, y 128..131) lives under `e2e/fixtures/terrarium-toraja/` for the offline smoothness regression and exact decoder test, and is never shipped.
+- **Vertical context (`indonesia-big-2026-vertical-context.png`, 1920x2336, 1,334,989 bytes).** Added by the updated approved responsive-relief and zoom-relief shaders for tall viewports (`u_caps` branch): north/south foreign context only with **Natural Earth 10m land/coast** and **Mapzen Terrarium z5 relief** luminance per the shader comments (`RGB` = coast distance, land coverage, z5 luminance). It is bound in both relief passes, not selectable, and disabled on the 16:9 QA frames.
 
 ## Photography
 
@@ -51,4 +54,4 @@ The eight landmark pins (Harau Valley, Belitung, Tanjung Puting, Derawan, Tana T
 
 ## Shader source attribution
 
-The approved responsive GLSL pair is the runtime source of truth and keeps the credit lines already present in its source comments: "FYyWe, BIG June 2026, 20% coast / 10% inland", "Mapzen ranges and slopes", and the wings note "Natural Earth 10m land and Mapzen Terrarium z6, shade at the home light." The files are copied byte-for-byte; see `docs/engine.md` for hashes and byte counts. The previous static pair is archived in-repo as superseded reference and is never loaded at runtime.
+The approved responsive GLSL pair and zoom GLSL pair are the runtime source of truth and keep the credit lines already present in their source comments: "FYyWe, BIG June 2026, 20% coast / 10% inland", "Mapzen ranges and slopes", "JQrJM, BIG June 2026, 20% coast / 10% inland", and the wings/vertical-context notes "Natural Earth 10m land and Mapzen Terrarium z6, shade at the home light" / "Natural Earth 10m land and Mapzen Terrarium z5 luminance". All four shader files are copied byte-for-byte from the approved design source; see `docs/engine.md` for hashes and byte counts. The previous static pair is archived in-repo as superseded reference and is never loaded at runtime.

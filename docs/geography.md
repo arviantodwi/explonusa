@@ -1,4 +1,4 @@
-<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
+<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
 
 # Geography and region data
 
@@ -7,7 +7,7 @@
 - **Approved boundaries:** `/Users/arvi/Repos/Designs/exonusa/assets/vectors/indonesia-geographic-2026-06-smooth-20.svg`, 26,721,338 bytes, build-time only, never shipped. ViewBox `0 0 3200 1920`. Metadata: BIG BATASWILAYAH 12 June 2026, 38 provinces, 416 regencies and 98 cities, Wilayah ID aggregation, Kepmendagri codes, 20% coast / 10% inland / 0% international quadratic smoothing. It contains 559 paths: 514 `region-<prov>-<reg>` paths, 38 `border-...` province-border paths and 7 `country-...` neighbor paths.
 - **Big-2026 index texture:** `static/shaders/textures/indonesia-big-2026-index-20.png`, 3840x2304 RGB. Decoded with `key = r + 256*g + 65536*b`, `island = floor((key + 16) / 576)`, `region = key - 576*island`.
 - **Prototype name list:** the `names[]` array inside the prototype's `#geometry` JSON block (514 strings, one per region index). This is the order used by the index texture's region ids.
-- **Prototype georeference:** old prototype world used `lon(x) = 95.03 + (x - 144.551) * 45.9895 / 1630.898` and `lat(y) = 5.914 - (y - 180) * 16.9245 / 600`. Converting old place coordinates to the new Pen world uses the approved SVG metadata origin `(90.953823, 12.819196)` and `world = svg * 0.5`, giving `worldX = (lon - 90.953823) * 29.5519991882`, `worldY = (12.819196 - lat) * 29.54297025025`.
+- **Approved EPSG:4326 georeference (LRen7):** BIG CPU x east, y south; `lon(x) = 90.953823 + x / 35.46239902584`, `lat(y) = 12.819196 - (y + 64.8) / 35.4515643003`. The axis scales differ slightly and are never averaged. The old prototype formula is superseded. The approximate `world = svg * 0.5` relation is the q4UL7 1600x960 display frame; the approved BIG world uses `x = 0.6 * svgX` and `y = 0.6 * svgY - 64.8`, which is `x_big = 1.2*x_q4`, `y_big = 1.2*y_q4 - 64.8`.
 
 ## Responsive home framing and wings
 
@@ -25,9 +25,17 @@ screenY = Hcss / 2 + (worldY - 480) * s
 - Picking rejects coordinates outside the 1600x960 atlas (`world x < 0`, `x >= 1600`, `y < 0`, `y >= 960`). The GPU index readback bounds-checks `col`/`row` before sampling and returns `null`; the CPU fallback's bboxes also reject wing coordinates. Neither path clamps or wraps ids at the atlas edges. Verified by e2e hover/click tests in both ultrawide wings.
 - Overlays (island labels, 14 pins, town labels, guide stops) project world anchors through the same responsive transform. Pin rings scale by `min(sqrt(s), 1.2)` while their centers stay on the world anchors; the 14 measured centers match the four Pen frames within 0.015 px.
 
+## Zoom world and worker masks
+
+- **BIG CPU frame:** top-left origin, x east, y south, home `[0,-64.8,1920,1152]`, centre `(960,511.2)`. q4UL7 (1600x960) remains the public UI/picking fallback frame; BIG is used for zoom shaders, worker rasterization, tile georeference and GL uniforms. `y_big = 1.2*y_q4 - 64.8`; a rect becomes GL `[L, 960-T-h, w, h]`.
+- **Zoom camera:** big width `max(1920, 960*W/H)/z`, height `width*H/W`, centred on the requested world point; equivalent to q4 home rect / z. Fit is `[0,-28.8,1920,1080]` CPU at Full HD.
+- **Generated mask graph:** `masks.generated.json` stores all **514 region paths**, **7 country paths** and **38 province border paths** from the approved SVG, flattened/simplified at 0.02 BIG px with 0.001 BIG quantisation. Region paths are grouped into outer/hole parts (22,658 region parts, 23,439 rings, 494,494 points) and each part is assigned the exact big-2026 island id from the approved index texture (8,372 sub-pixel islets used nearby same-region pixels or dominant-island fallback; 1,770 of those with area <1e-4 kept the dominant island). Country paths produce 154 parts across 7 countries; province border paths produce 41 open polylines across 38 borders. The 26.7 MB SVG is not shipped.
+- **Worker:** rasterizes the graph in view space with 5.5% padding per side at field dimensions `round(buffer*1.11)` capped at 2640 px longest edge. It outputs one revision of raw RGB8 index (`key = 576*island + region`, exact region/island ids incl. 22-unit offshore ownership; zero region never selects) and shore (R signed outer shore, G internal border distance, B domestic eligible coastal band) rows with row 0 north; renderer flips rows once, index NEAREST, shore LINEAR, no mipmaps, CLAMP_TO_EDGE. Working pixel masks close 1-pixel simplification cracks so borders are not false coasts. Details and calibrated encodings are in `docs/engine.md`.
+- **Picking:** GPU FBO readback bounds-checks the current field rect/atlas (or home index fallback); ocean/foreign/wing/out-of-field returns null, never a wrapped adjacent id. CPU fallback `pickRegionByGeometry` uses the compact q4 geometry.
+
 ## Generator
 
-`scripts/generate-geography.mjs` is the only producer of `src/lib/data/regions.generated.json` and `src/lib/data/geometry.generated.json`.
+`scripts/generate-geography.mjs` is the only producer of `src/lib/data/regions.generated.json`, `src/lib/data/geometry.generated.json` and `src/lib/data/masks.generated.json`.
 
 ```sh
 node scripts/generate-geography.mjs \
@@ -37,7 +45,7 @@ node scripts/generate-geography.mjs \
   --out src/lib/data
 ```
 
-Options: `--out` defaults to `src/lib/data`; `--tolerance` defaults to `0.35` world px. The script requires `pngjs` (dev dependency) and fails loudly if any check below fails.
+Options: `--out` defaults to `src/lib/data`; `--tolerance` defaults to `0.35` world px for the compact q4 picking geometry; `--mask-tolerance` defaults to `0.02` BIG world px, `--mask-flatten` to `0.01` BIG world px and `--mask-quant` to `1000` (1/1000 BIG px) for the high-resolution worker graph. The script requires `pngjs` (dev dependency: generator and e2e tile/PNG helpers) and fails loudly if any check below fails. It still writes byte-identical `regions.generated.json` (184,788 bytes) and `geometry.generated.json` (503,539 bytes) for the prior conventions plus `masks.generated.json` (7,503,523 bytes).
 
 ### What the script does
 
@@ -47,7 +55,8 @@ Options: `--out` defaults to `src/lib/data`; `--tolerance` defaults to `0.35` wo
 4. Finds interior probe points using even-odd scanlines across all rings of a region, maps each probe to the index texture (`col = floor(worldX * 2.4)`, `row = floor(worldY * 2.4)`) and decodes its region id. The dominant decoded id is the region's id. Every SVG region must resolve to one unique id and all ids 1..514 must be covered.
 5. Compares each resolved id's approved SVG name with `prototypeNames[id - 1]` after NFD accent stripping, lowercasing and removing all non-alphanumeric characters. Every id must match.
 6. Scans every index-texture pixel to count island ids per region and stores the dominant island and its pixel count as `island` and `islandPixels`.
-7. Simplifies each ring with Ramer-Douglas-Peucker at 0.35 world px tolerance, preserves small islands as at least a triangle, quantizes to 0.1 world px (`quant: 10`, integer coordinates), drops duplicate/empty rings, and writes both JSON files. Oxfmt ignores these generated JSON files.
+7. Simplifies each ring with Ramer-Douglas-Peucker at 0.35 world px tolerance, preserves small islands as at least a triangle, quantizes to 0.1 world px (`quant: 10`, integer coordinates), drops duplicate/empty rings, and writes the compact q4 JSON files. Oxfmt ignores these generated JSON files.
+8. Parses all `<path>` elements again for the zoom mask graph in BIG coordinates: 514 `region-*` paths (closed, grouped into outer/hole parts and assigned exact island ids from the approved index texture), 7 `country-*` paths (closed parts) and 38 `border-*` province paths (open polylines, no closing chord). Region/country paths are flattened to 0.01 BIG px and simplified to 0.02 BIG px. It asserts 514 mapped regions, 7 country codes and 38 province ids before writing `masks.generated.json`. Latest run: 22,658 region parts, 154 country parts, 38 province paths / 41 polylines, 494,494 points, 23,439 rings, 8,372 island fallbacks, 1,770 unresolved dominant-island fallbacks (sub-pixel islets).
 
 ## Mapping verification (the dossier's flagged assumption)
 
@@ -105,7 +114,11 @@ Shape: `{ source, frame, verification, regions[] }`. Each region entry:
 
 ### `src/lib/data/geometry.generated.json` (503,539 bytes)
 
-Shape: `{ quant: 10, frame: [1600, 960], regions: { "<id>": number[][][] } }`. Each region maps to an array of rings; each ring is a flat array of integer `[x0, y0, x1, y1, ...]` in world px times 10. Rings are even-odd, matching SVG `fill-rule="evenodd"`, so holes and enclaves work without explicit hole flags. The generated geometry has 46,946 points across 7,742 rings from 1,881,435 flattened input points. Bboxes in metadata are computed from the unsimplified geometry; the simplified rings are used only for the CPU picking fallback and for building the opt-in worker graph.
+Shape: `{ quant: 10, frame: [1600, 960], regions: { "<id>": number[][][] } }`. Each region maps to an array of rings; each ring is a flat array of integer `[x0, y0, x1, y1, ...]` in world px times 10. Rings are even-odd, matching SVG `fill-rule="evenodd"`, so holes and enclaves work without explicit hole flags. The generated geometry has 46,946 points across 7,742 rings from 1,881,435 flattened input points. Bboxes in metadata are computed from the unsimplified geometry; the simplified rings are used only for the CPU picking fallback. The live worker uses `masks.generated.json` instead.
+
+### `src/lib/data/masks.generated.json` (7,503,523 bytes)
+
+Shape: `{ version: 1, world: { left: 0, top: -64.8, width: 1920, height: 1152 }, georeference, quant: 1000, tolerance: 0.02, regions, countries, provinces }`. `regions` entries are `[regionId, islandId, outerFlatCoords, holesFlatCoords[]]`; `countries` entries are `[code, outer, holes]`; `provinces` are flat open polylines. Flat coordinates are integer `x*1000, y*1000` in BIG top-left world units. The worker converts them back to Float32 once and uses them for view-space rasterization and distance/border seeds. This is the only generated file containing all 514 region paths, 7 country paths and 38 province border paths at deep-zoom resolution.
 
 ### `src/lib/data/regions.ts`
 
@@ -129,8 +142,9 @@ Typed accessors and helpers:
 
 ## Known limits
 
-- The compact geometry is simplified for CPU picking (0.35 world px tolerance). Pixel-exact picking uses the GPU index texture; the CPU fallback can differ by roughly a pixel at coastlines.
-- Wing context outside the 1600x960 atlas is visual only (Natural Earth/Mapzen context from `u_wings`); it never produces a region id. For aspect <= 5/3, the extra vertical area shows analytic ocean, not additional land geography.
+- The compact q4 geometry is simplified for CPU picking (0.35 world px tolerance). Pixel-exact picking uses the GPU field index (worker or home fallback); the CPU fallback can differ by roughly a pixel at coastlines.
+- Wing context outside the 1600x960 atlas is visual only (Natural Earth/Mapzen context from `u_wings`); it never produces a region id. For aspect <= 5/3, the extra vertical area shows analytic ocean (or tall-viewport caps when the approved relief shader's `u_caps` branch is active), not selectable land geography.
+- The worker mask graph is a 0.02 BIG-px simplified extraction of the approved SVG (0.01 BIG-px curve flattening, 0.001 BIG quantisation) with tiny-island stamps and crack closing; it is not the raw SVG. Tiny sub-pixel islets that fall outside approved-index pixels can inherit the dominant island id.
 - `island` in region metadata is the dominant island by pixel count, not an exhaustive list. Pointer picks pass the exact per-pixel island id; search and library selections use the dominant island, so tide on a multi-island region can cover its main island rather than every outlying islet.
 - The approved SVG is display-smoothed ("indicative display boundaries, not a legal survey"); no legal boundary claim is made.
 - The source SVG and prototype HTML are never copied into the project or build output. Only derived JSON, textures, shaders and photos are shipped.

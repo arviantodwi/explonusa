@@ -1,31 +1,41 @@
-<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
+<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
 
 # Map engine
 
-The engine lives in `src/lib/engine/` as framework-free TypeScript. `/explore` creates one map with `createMap(canvas, options)` inside `ExploreMap.svelte`; all UI state lives in `DiscoveryState`. The approved runtime look is the responsive BIG-2026 shader pair plus the ultrawide wings texture, driven by one responsive home-camera transform.
+The engine lives in `src/lib/engine/` as framework-free TypeScript. `/explore` creates one map with `createMap(canvas, options)` inside `ExploreMap.svelte`; all UI state lives in `DiscoveryState`. The approved look is the BIG-2026 shader set: the responsive relief/tide pair for home/Fit (`camera.z <= 1.12`) and the zoom relief/tide pair with live worker masks and streamed DEM terrain above `1.12x` (up to `MAX_ZOOM = 160`).
 
 ## Files
 
-| File                                                                         | Responsibility                                                                                                                                                 |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`                                                                   | `createMap`, pointer/wheel/touch handling, hover/selection animation, responsive flights, DPR buffer sizing, rAF scheduling, public API, teardown.             |
-| `renderer.ts`                                                                | WebGL context, GLSL programs, texture upload, resizable FBO targets at drawing-buffer resolution, two responsive map passes, display blit, GPU index readback. |
-| `camera.ts`                                                                  | Responsive home camera (`homeScale`, `homeRect`), view/limit math, screen/world projection, point and bounds framing, anchored zoom math.                      |
-| `shaders/`                                                                   | Verbatim approved responsive GLSL pair, `display.glsl` (`u_view` + `u_home`), orb shader.                                                                      |
-| `shaders/archive/`                                                           | Superseded static pair kept as reference only. Never imported or loaded at runtime.                                                                            |
-| `orb.ts`                                                                     | One-shot WebGL render of `discovery-tide.glsl` into a cached data URL for every orb instance.                                                                  |
-| `tiles.ts`, `relief.ts`, `masks.worker.ts`, `mask-graph.ts`, `refinement.ts` | Opt-in prototype mask/tile refinement boundary. Not used by the responsive runtime renderer; see the deferred section.                                         |
+| File               | Responsibility                                                                                                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`         | `createMap`, pointer/wheel/touch handling, responsive and zoom flights, DPR buffer sizing, shader switch, lazy worker/terrain/fade orchestration, picking, public API, teardown.                                                                      |
+| `camera.ts`        | q4 home camera (`homeScale`, `homeRect`), view/limit math, max zoom 160, projection, bounds/point framing, anchored zoom math.                                                                                                                        |
+| `big-world.ts`     | BIG world constants, exact q4 <-> BIG transforms, CPU rect to GL `[L,960-T-h,w,h]`, 5.5% field padding, containment checks.                                                                                                                           |
+| `renderer.ts`      | WebGL context/programs for both pairs and display, static PNG textures (vertical-context bound in both relief passes when `u_caps` is declared), lazy mid-relief, raw RGB8 field/terrain uploads, FBO targets and prior snapshot, GPU index readback. |
+| `mask-graph.ts`    | Loads the generated BIG vector graph (514 region paths, 7 country paths, 38 province border paths) for the worker.                                                                                                                                    |
+| `masks.worker.ts`  | Live view-space rasterizer: region/country/province paths -> one-revision RGB8 index/shore field, then Terrarium detail fetch + relief encode.                                                                                                        |
+| `tiles.ts`         | Exact EPSG:4326 BIG registration, Mapzen Terrarium tile fetch and exact PNG byte decoding (IDAT inflate + scanline unfilter, no Canvas color management), LRU cache, resampling under field-resolution and 66-tile constraints.                       |
+| `relief.ts`        | Prototype relief encoder (height/sun/amplitude RGB) used by the worker on streamed DEM detail.                                                                                                                                                        |
+| `zoom-protocol.ts` | Shared `ZOOM_WORKER_PROTOCOL` version and worker request/reply types used by both the main thread and the worker.                                                                                                                                     |
+| `refinement.ts`    | `RefinementPipeline` worker wrapper (Vite `?worker&url`); instantiated lazily above 1.12x, validates protocol replies and recreates a stale worker once from a fresh URL.                                                                             |
+| `shaders/`         | Verbatim approved responsive and zoom GLSL pairs, archived static pair, project `display.glsl`, orb shader.                                                                                                                                           |
+| `qa-fixture.ts`    | Dev/test-only harness that renders the approved QA preset bindings and Fit parity comparison through the approved shaders; not imported by the app or shipped.                                                                                        |
+| `orb.ts`           | One-shot WebGL render of `discovery-tide.glsl` into a cached data URL for orbs.                                                                                                                                                                       |
 
 ## Approved shaders and textures
 
 Runtime shader files are copied byte-for-byte from the approved design assets and were not modified:
 
-- `indonesia-big-2026-responsive-relief.glsl`: 7,300 bytes, SHA-256 `c6e9948a47dc992b6c10bd5b231d2c1f6f62b8487b552f9fc928c345c4410507`
-- `indonesia-big-2026-responsive-tide.glsl`: 6,835 bytes, SHA-256 `d4a4d5e37676083cefd9ee0162b740b1bdcea386c37f11f178e63c1e924b0713`
+| File                                        | Bytes  | SHA-256                                                            |
+| ------------------------------------------- | ------ | ------------------------------------------------------------------ |
+| `indonesia-big-2026-responsive-relief.glsl` | 8,702  | `5af675c07c562ba7a077d041563202229d3bf7728beba5368c8d6553edf6c362` |
+| `indonesia-big-2026-responsive-tide.glsl`   | 6,835  | `d4a4d5e37676083cefd9ee0162b740b1bdcea386c37f11f178e63c1e924b0713` |
+| `indonesia-big-2026-zoom-relief.glsl`       | 15,474 | `62ebd10b615090fb87f60fc0583d64694e41187b4520d01a8130695e23e487ac` |
+| `indonesia-big-2026-zoom-tide.glsl`         | 11,502 | `4ba730408e53c2800333fd1b73dbfd28c1f14cc1954d754dc8f4d7e35f7cdbd2` |
 
-The previous static pair is archived in `src/lib/engine/shaders/archive/` as superseded reference and is never loaded: `indonesia-big-2026-moonlit-relief.glsl` (6,048 bytes, SHA-256 `9c9d58ae...`) and `indonesia-big-2026-moon-tide.glsl` (6,415 bytes, SHA-256 `43f3a1d1...`).
+The approved design sources' responsive-relief (8,702 bytes, updated 15:04) and zoom-relief (15,474 bytes) files both include the optional `u_caps` tall-viewport branch (north/south context from `vertical-context.png`, sky extension and margin vignette); both project copies are byte-identical to the current approved design sources and `cmp` verified. `display.glsl` (524 bytes) is the project presentation blit and `discovery-tide.glsl` (889 bytes) renders the orb. The superseded static pair is archived under `src/lib/engine/shaders/archive/` (`indonesia-big-2026-moonlit-relief.glsl` 6,048 bytes SHA-256 `9c9d58ae...`, `indonesia-big-2026-moon-tide.glsl` 6,415 bytes SHA-256 `43f3a1d1...`) and never loaded.
 
-Static textures in `static/shaders/textures/` are unmodified approved copies:
+Static runtime textures in `static/shaders/textures/` are unmodified approved copies (11,994,388 bytes total):
 
 | File                                       | Dimensions | Bytes     | SHA-256 prefix |
 | ------------------------------------------ | ---------- | --------- | -------------- |
@@ -34,168 +44,96 @@ Static textures in `static/shaders/textures/` are unmodified approved copies:
 | `indonesia-big-2026-index-20.png`          | 3840x2304  | 338,892   | `2975d774`     |
 | `indonesia-big-2026-boundaries-20.png`     | 3840x2304  | 2,114,157 | `1c65cf2d`     |
 | `indonesia-big-2026-ultrawide-context.png` | 2304x1728  | 351,976   | `27bec16e`     |
+| `indonesia-big-2026-mid-relief.png`        | 4096x2458  | 5,039,189 | `77bc254e`     |
+| `indonesia-big-2026-vertical-context.png`  | 1920x2336  | 1,334,989 | `1ab006fa`     |
 
-`display.glsl` (524 bytes) is the presentation blit added in the project; `discovery-tide.glsl` (889 bytes) renders the orb. No compile workaround was needed for either approved shader on WebGL2 or WebGL1. All programs use the GLSL ES 1.00 syntax in the source files and a single fullscreen triangle (`attribute vec2 pos`, location 0).
+The renderer loads `vertical-context.png` when either approved relief shader declares `u_caps`, binds it in the responsive relief pass (texture unit 3, fallback `u_wings`) and the zoom relief pass (texture unit 5, fallback `u_wings`), and disposes it with the other textures. The branch is active only for tall viewports (aspect below 5/3); for aspect `>= 1.6667` `extend = tall = margin = 0`, so all five responsive viewport sizes, 16:9/ultrawide Fit and Fit parity remain pixel-unchanged. `mid-relief.png` is lazy-loaded only when zoom crosses 1.12x. The approved QA JSON (`e2e/fixtures/zoom-qa/zoom-qa.json`), QA field textures and reference PNGs are test fixtures only and are not imported or shipped.
 
-## Responsive home camera (shader math to engine math)
+## World registration and cameras
 
-The responsive shaders map each fragment through:
+- **Public/q4 frame:** Pen q4UL7 is still the 1600x960 top-left frame used by places, pins, labels, region metadata, CPU picking, public `MapView` q4 rects/camera and overlays. Responsive home scaling is `s = min(Wcss/1600, Hcss/800)`, centered on `(800,480)`.
+- **BIG CPU frame:** top-left origin, x east, y south, home `[0,-64.8,1920,1152]`, centre `(960,511.2)`. Exact mapping `x_big = 1.2*x_q4`, `y_big = 1.2*y_q4 - 64.8`; rects scale the same way. Big width at zoom `z` is `max(1920, 960*W/H)/z`, height `width*H/W`; this equals the q4 home rect scaled by 1.2 and divided by z, so the existing q4 camera is bijective with the handoff camera. There is no second top-space correction.
+- **GL rects:** every BIG CPU rect `[L,T,w,h]` is sent as GL `[L, 960-T-h, w, h]`. Full home CPU `[0,-64.8,1920,1152]` is GL `[0,-127.2,1920,1152]`; Full HD Fit CPU `[0,-28.8,1920,1080]` is GL `[0,-91.2,1920,1080]`.
+- **Zoom:** `MAX_ZOOM = 160`. Visible q4 rect is home rect / z around the camera; `limitCamera` keeps the view inside home. Focus bounds naturally reach deeper zooms now (e.g. Sintang focus is about 12.6x at Full HD / 12.19x at 3440x1440 instead of the old 8x cap).
+- **Shader switch:** `camera.z <= 1.12` uses the responsive pair over the full canvas (including Fit and ultrawide wings). `camera.z > 1.12` uses the zoom pair; both zoom passes render the camera view directly at drawing-buffer size/aspect and `display.glsl` is identity (`u_view = u_home = view.rect`). There is no crossfade between shader pairs; at 1.12x `u_definition` is 0, so relief uses overview land and the switch is smooth. Reduced motion snaps flights/wake/light/blend and skips DEM transitions; shader time freezes at `1.78`.
+- **Fit parity:** an isolated parity check (`qa-fixture.ts` `measureFitParity`) renders the zoom shaders at Fit against the responsive pair with the same sampler settings at 1600x960, 1920x1080, 2560x1440, 3840x2160 and 3440x1440. Max channel difference is 0 at 1600x960/2560x1440/3840x2160 and 1/255 at 1920x1080/3440x1440 (all ≤2/255). The app itself renders Fit with the responsive pair, so home/Fit pixels stay unchanged.
+- **Resize:** at home (`z <= 1.0001`) resize refits `{800,480,1}`; while zoomed it preserves camera x/y/z, selection and geographic centre (only `limitCamera` clamp if needed) and triggers a new field request for the new buffer/view if still above 1.12x. Target recreation clears the prior fade snapshot.
 
-```glsl
-vec2 cameraUV(vec2 screen){
-  float aspect = u_resolution.x / u_resolution.y;
-  vec2 span = vec2(max(1., aspect*.5), max(5./6., (5./3.)/aspect));
-  return .5 + (screen - .5) * span;
-}
-```
+## Buffer and field caps
 
-This is exactly one uniform scale and centre on the reference 1600x960 frame:
+Drawing buffer: `effectiveScale = max(0.25, min(dpr, edgeCap/max(W,H), sqrt(8,294,400/(W*H))))`, `edgeCap = min(3840, MAX_TEXTURE_SIZE, min(MAX_VIEWPORT_DIMS))`; `buffer = round(W*scale) x round(H*scale)`. Verified at DPR150%/200%: 2560x1440@1.5 -> 3840x2160, 1920x1080@2 -> 3840x2160, 3840x2160@1 -> 3840x2160.
 
-```text
-s = min(Wcss / 1600, Hcss / 800)
-screenX = Wcss / 2 + (x - 800) * s
-screenY = Hcss / 2 + (y - 480) * s
-worldRect at zoom 1 = [800 - Wcss/(2s), 480 - Hcss/(2s), Wcss/s, Hcss/s]
-```
+Worker field pixel dimensions are `round(buffer.width*1.11) x round(buffer.height*1.11)`, scaled down uniformly to a longest edge of at most `min(2640, MAX_TEXTURE_SIZE)` (minimum 4 px). At 1920x1080 DPR1 this is exactly 2131x1199 matching the QA fixtures. The worker receives `density = fieldWpx / (fieldRect.worldW * z)`, so stored distances remain in camera-zoom units (`world distance * camera.z`) regardless of field pixel cap.
 
-Equivalence by aspect:
+## Responsive path (z <= 1.12)
 
-- **Aspect <= 5/3 (e.g. 3:2):** shader `span = (1, 5/3 / aspect)`. Visible reference width is 1600 and height is `1600 / aspect`, taller than 960. At 3:2 this is 1600x1066.67, extending vertically beyond the reference frame; the shader samples analytic ocean for `uv.y` outside `[0,1]`. Engine `s = W/1600` and height `H/s = 1600/aspect`.
-- **5/3 < Aspect <= 2 (16:10, 5:3, 16:9):** shader `span = (1, 5/3 / aspect)`. Width is 1600; height is `1600 / aspect` (1000 at 16:10, 960 at 5:3, 900 at 16:9). At 16:9 the view is reference `[0, 30, 1600, 900]`, cropping 30 reference px (3.125% of 960, or 30 CSS px at s=1.2) from the top and bottom. Engine `s = W/1600`, `home = [0, 480 - H/(2s), 1600, H/s]`.
-- **Aspect > 2 (ultrawide):** shader `span = (aspect/2, 5/6)`. Height is held at 800 reference units; width extends as `800 * aspect`, and `u_wings` supplies context outside `[0,1600]`. At 3440x1440, `s = 1.8`, the world rect is `[-155.5556, 80, 1911.1111, 800]`, and the extra `155.5556 * 1.8 = 280` CSS px on each side is wings context. The relief shader never stretches, tiles or mirrors the atlas: it remaps the wing texture horizontally outside the atlas, and the tide shader returns base pixels outside `uv` `[0,1]`, so wing pixels are never selectable.
+| Stage   | Target                           | Program and inputs                                                                                                                             | Notes                                                                                                                                                                                                                                                                                                      |
+| ------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pass 1  | FBO content, buffer size         | `responsive-relief.glsl`, units 0 `u_overview`, 1 `u_coverage`, 2 `u_wings`, optional unit 3 `u_caps` (`vertical-context.png`, fallback wings) | `u_resolution = target`; `u_context=1`, `u_angle=0.62`, `u_azimuth=155.77`, `u_detail=1.1`, optional `u_caps`. Renders home framing; re-renders on target/mode change. Tall viewports show north/south foreign context through `u_caps`, sky extension and margin vignette; aspect `>= 1.6667` is a no-op. |
+| Pass 2  | FBO scene, buffer size           | `responsive-tide.glsl`, units 0 `u_content`, 1 `u_index` (home), 2 `u_shore` (boundaries-20)                                                   | `u_time`, `u_mouse`, `u_region`, `u_island`, `u_reveal`, `u_amount`.                                                                                                                                                                                                                                       |
+| Display | Default framebuffer, buffer size | `display.glsl`, `u_scene`, `u_view`, `u_home`                                                                                                  | Screen -> q4 world via `u_view`; world -> home screen via `u_home`; GL y flip. At Fit `u_view == u_home` (1:1 rendering).                                                                                                                                                                                  |
 
-`camera.ts` implements this once: `homeScale(W,H) = min(W/1600, H/800)`, `homeRect(W,H)` centered on `(800,480)`, and `viewForCamera` returns `{rect, camera, width, height, maxZoom, home, homeScale}`. All consumers use that view: pass uniforms, display blit, pointer inversion, wheel/pinch anchoring, focus framing, overlay projection (`discovery.project`) and tests.
+Coverage gets mipmaps on WebGL2; overview, index, boundaries, wings, mid-relief and vertical-context use LINEAR with `CLAMP_TO_EDGE`. Static PNG uploads use `flipY`, `colorSpaceConversion:'none'`, `premultiplyAlpha:'none'`, `preserveDrawingBuffer:true`.
 
-### Zoom and pan semantics
+## Zoom path (z > 1.12)
 
-- `HOME_CAMERA = {x: 800, y: 480, z: 1}`. `MAX_ZOOM = 8`.
-- At zoom `z`, the visible world rect is the home rect scaled by `1/z` around `camera`: width `home.w / z`, height `home.h / z`, centred on `(camera.x, camera.y)`. Pixel scale is `s * z` in both axes.
-- `limitCamera` centres the view at home for `z = 1`; above 1 it clamps the centre so the visible rect stays inside the responsive home rect (including ultrawide wing world bounds).
-- Flights interpolate position with `q = (1/z - 1/a.z) / (1/b.z - 1/a.z)` and zoom geometrically. Reduced motion snaps flights, wake and light, and freezes shader time at `1.78`.
-- Wheel zoom keeps the world point under the cursor fixed; pinch/drag use the same `s * z` scale. `focusBounds` fits a world bbox into an inset area using `s * z` and `focusPoint` centres a world point there.
-- `Fit Indonesia` and logo reset fly to the responsive home camera `{800, 480, 1}`; the whole country is visible again for the current viewport aspect.
+### Programs and uniforms
 
-### Resize policy
+| Stage       | Program            | Uniforms                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zoom relief | `zoom-relief.glsl` | `u_resolution` (buffer px), `u_view` (camera GL), `u_atlas` (field GL), `u_zoom = camera.z`, `u_factor = camera.z / field.z`, `u_overview`, `u_coverage`, `u_wings`, `u_context=1`, `u_angle=0.62`, `u_azimuth=155.77`, `u_detail=1.1`, `u_shore` (field shore or home boundaries), `u_terrain`, `u_crop` (terrain GL rect), `u_step`, `u_definition`, optional `u_caps`.                                                                                                                                                              |
+| Zoom tide   | `zoom-tide.glsl`   | `u_resolution`, `u_time`, `u_mouse` (pointer in camera-view GL pixels; sentinel `-100,-100`), `u_content` (current relief FBO), `u_index` (field index or home index), `u_shore`, `u_region`/`u_island` (resolved active hit or 0), `u_reveal`, `u_amount`, `u_view`, `u_atlas`, `u_zoom`, `u_factor`, `u_size` (field texels), `u_prior` (previous relief base or current base), `u_priorView` (previous camera GL rect), `u_resolve`, `u_old` (previous region/island), `u_blend`, `u_still` (`0` animates; `1.78` reduced/fixture). |
+| Display     | `display.glsl`     | `u_scene`, `u_view = view.rect`, `u_home = view.rect`, `u_resolution`; identity mapping.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-- **At home (`camera.z <= 1.0001`):** resize cancels any flight, resets the camera to `{800, 480, 1}` and refits to the new responsive home rect. Pins/labels/cover reposition to the new reference frame (for example Full HD to QHD to Ultrawide).
-- **While zoomed or panned:** resize cancels any flight, preserves `camera.x`, `camera.y` and `camera.z` (applying `limitCamera` only if the new bounds require it), preserves selection and re-renders the passes at the new buffer size/aspect. The geographic point at the viewport centre, the zoom factor and selected region stay unchanged.
-- Resize triggers `dirtyScene`, buffer recomputation and target recreation when the drawing-buffer size changes. The canvas CSS layout size is independent from the backing-store size.
+Selection uses the engine's resolved hover/selection hit (`u_region >= 0`), so `u_mouse` is only needed for pointer projection/contract; `u_old`/`u_blend` crossfade active region changes over 235 ms. `u_reveal` uses the responsive 420/580 ms wake; `u_amount` uses the 115 ms dwell then 330/260 ms veil. Focused regions use the approved `localVeil` wash from 1.12x to 5.6x; surf stays island-scoped and foreign/frontier B=0 gates it off.
 
-## Rendering pipeline
+### View-space masks (`mask-graph.ts`, `masks.worker.ts`)
 
-| Stage        | Target                                                                   | Program and inputs                                                                         | Notes                                                                                                                                                                                                           |
-| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pass 1       | FBO texture A, drawing-buffer size (or current target size, same aspect) | `responsive-relief.glsl`, unit 0 `u_overview`, unit 1 `u_coverage`, unit 2 `u_wings`       | `u_resolution = target size`; `u_context=1`, `u_angle=0.62`, `u_azimuth=155.77`, `u_detail=1.1`. Renders the responsive home framing (zoom 1) and re-renders only when targets are recreated.                   |
-| Pass 2       | FBO texture B, same target size                                          | `responsive-tide.glsl`, unit 0 `u_content` (texture A), unit 1 `u_index`, unit 2 `u_shore` | Renders home framing at zoom 1. Runs on first frame, when selection/wake/light changes, on target recreation, and every frame while an active region's tide animates.                                           |
-| Display blit | Default framebuffer, canvas backing size                                 | `display.glsl`, `u_scene`, `u_view`, `u_home`                                              | Maps screen -> world through `u_view`, then world -> responsive home screen coordinate through `u_home`; samples scene with the GL y flip. At zoom 1 `u_view == u_home` and sampling is 1:1 to the pass output. |
+The generator writes `src/lib/data/masks.generated.json` (7,503,523 bytes) containing the high-resolution BIG vector graph quantized at 1/1000 BIG unit: 22,658 region parts (514 regions; outer rings + holes with region id and approved island id), 154 country parts across 7 country paths, and 38 province border paths (41 open polylines), 494,494 points across 23,439 rings. Sub-pixel islets stamp one texel when both bbox axes are <=2 field px; 1-pixel simplification cracks between adjacent regions are closed with two passes so shared borders do not become false coastlines or holes. 8,372 tiny parts used nearby approved-index same-region pixels or dominant-island fallback (1,770 with area <1e-4 kept the dominant island).
 
-Pass 1/pass 2 always render the home view at zoom 1. At `z > 1` the display shader crops and magnifies the high-resolution home scene texture; this is the intentional magnification semantics for this round. Because passes re-render at the current drawing-buffer size and aspect, native 4K and DPR-scaled Retina displays get sharper home frames than the earlier fixed 1920x1152 pass, including wings context on ultrawide.
+A single worker computes each field revision atomically:
 
-`u_coverage` gets `LINEAR_MIPMAP_LINEAR` on WebGL2 (the coverage texture is NPOT and annotated `@mipmap`); WebGL1 falls back to `LINEAR`. Overview, index, boundaries and wings are `LINEAR` with `CLAMP_TO_EDGE`. Index and boundary encodings are never mipmapped or re-encoded. Images are decoded with `imageOrientation: 'flipY'`, `colorSpaceConversion: 'none'`, `premultiplyAlpha: 'none'`, and uploaded with color-space conversion disabled. `preserveDrawingBuffer: true` keeps verification readbacks and screenshots deterministic. Context loss prevents default; restoration is not hot-reloaded.
+1. **Rasterize polygons** in view space at `[L,T,w,h]` = camera view padded 5.5% per side: 514 region parts fill region/island ids, 7 country paths fill foreign land, then tiny-part stamping and crack closing.
+2. **EDT/seeds:** signed distance to Indonesian outer land boundary (negative inside Indonesia, positive outside including foreign land) with 0.5 px edge correction; internal region-divider seeds from lower-id side transitions plus rasterized 38 province paths; domestic coast vs frontier/foreign-coast seeds for eligibility. Distances are stored as `round(64 + 8*sd/density)` for R (clamped 0..255), `round(18*dRem/density)` for G (255 in ocean/foreign), and B is 255 within the domestic eligible band (`d/density <= 49.25`) when the nearest feature is domestic coast, else 0 (frontier/foreign coast/far interior). These constants and formulas are calibrated against the approved QA fixtures. (The earlier 23 px/D spatial scale assumptions do not apply to the new LRen7 RGB8 encoding.)
+3. **Index RGB8:** `key = 576*island + region`. Non-Indonesian field pixels within the 22 stored-unit ownership cutoff of Indonesian land inherit the nearest land island id (region 0); outside is key 0. Region 1..514 and exact island ids are preserved, including offshore ownership. Zero region never selects; ocean/foreign keys are never wrapped.
+4. **Reply:** transferred `ids` and `dist` are row-0-north RGB8. The renderer flips rows once, uploads raw RGB8 with `UNPACK_ALIGNMENT=1`, colorspace conversion disabled, no color conversion/mipmaps; index uses NEAREST, shore LINEAR, both CLAMP_TO_EDGE. One field record holds `{revision, rectCpu, rectGl, w, h, z}` and is uploaded together, so index/shore/dims/rect always come from one revision.
 
-### Pass 2 uniforms
+Field scheduling debounces 110 ms after motion settles and sends one request per camera/buffer key. `handleMasks` checks both the latest request id and camera epoch; stale masks increment `data-stale-mask-replies` and are dropped. If the latest request's reply is rejected because the camera epoch changed, its pending key is released so returning to the exact same camera/buffer requests a fresh field instead of staying on the home fallback. Rendering uses the latest worker field only if it contains the camera view; otherwise it falls back to the approved home masks (`index-20` + `boundaries-20`, home GL rect, `field.z=1`, `u_factor=camera.z`). Detail replies and `detailUnavailable` messages are accepted only for the current accepted field revision/epoch and request id. Picking uses the effective field index (worker or home), GPU FBO readback with a bounded `readIndexAt`, and the CPU `pickRegionByGeometry` fallback only if GPU readback is unavailable; out-of-field/ocean/foreign/wing queries return null, never a neighboring id.
 
-| Uniform                | Value                                                                                                                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `u_resolution`         | Target width, target height                                                                                                                                                                        |
-| `u_time`               | `now / 1000` seconds; frozen at `1.78` for reduced motion                                                                                                                                          |
-| `u_mouse`              | Pointer world position projected into home-framing pass pixels (GL bottom-left): `((world.x-home.x)/home.w * targetW, (1 - (world.y-home.y)/home.h) * targetH)`; sentinel `-100,-100` when unknown |
-| `u_region`, `u_island` | Active region and island ids. `u_region=0` when nothing is active. `u_region` is never `-1`; the engine resolves hover/selection itself.                                                           |
-| `u_reveal`             | Eased wake `0..1`: 420 ms in / 580 ms out                                                                                                                                                          |
-| `u_amount`             | Eased veil `0..1`: 115 ms dwell then 330 ms in / 260 ms out                                                                                                                                        |
+### Worker protocol and stale-worker safety
 
-The responsive tide shader guards `cameraUV` lookups with `uv` bounds and `shade()` with atlas `atlasAt(p)` bounds, and returns base outside `[0,1]`, so wing pixels can never resolve wrapped region ids.
+`zoom-protocol.ts` stamps every worker request and reply with `ZOOM_WORKER_PROTOCOL` (currently `1`; bump it whenever the wire message shape changes). `RefinementPipeline` imports the worker URL through Vite's supported `?worker&url` form: the production build emits the hashed worker asset (`build/_app/immutable/workers/masks.worker-<hash>.js`), while dev serves the tracked worker entry and module graph so editing `masks.worker.ts` or its dependencies (`tiles.ts`, `relief.ts`, `mask-graph.ts`, `masks.generated.json`) triggers a Vite full page reload on connected tabs.
 
-### Buffer resolution, DPR and caps
+Any reply that is missing the current protocol number is rejected before reaching the engine: the stale worker is terminated, a fresh worker is spawned once from a cache-busted URL (`worker_retry=1`) and the latest mask job is replayed transparently. A second mismatch reports an error instead of looping. `RefinementPipeline` exposes `onStale(rejected, restarts)`; the engine forwards these as `workerRejected`/`workerRestarts` on `MapView` and `data-worker-rejected`/`data-worker-restarts` on `main.explore`. This guards a new main-thread bundle against an old or cached worker; a tab whose main bundle and HMR connection are both stale from an older dev session still needs a hard browser reload.
 
-The drawing buffer is CSS size times `devicePixelRatio`, clamped by a hard cap:
+Reachable render-path audit (rapid pan/zoom during flights, superseded replies, alternate field/terrain rect/step/revision combinations, prior fade with a moving camera, tile/mid failure, quick zoom out/in, place clicks from deep zoom and resize while zoomed): local terrain texture, revision, crop rect and `u_step` are committed together in one `handleDetail` result and replayed only for the same pending id/epoch/accepted field revision; prior fades sample the prior relief in world coordinates via the matching `u_priorView`. The only engine mismatch found was the stale pending-key case above, now fixed. The user's actual "zoomed terrain looks like random noise" repro was later isolated to the old browser image-decode path (`createImageBitmap` + OffscreenCanvas 2D `getImageData`): Chromium 159/Helium color-converted/dithered Terrarium PNG samples by ±1-2 so R's 256 m high-byte elevation jumped at scattered pixels. The worker now decodes PNG bytes exactly (see below); shaders, textures, masks and encoder are unchanged and no smoothing was added.
 
-```text
-effectiveScale = max(0.25, min(dpr, edgeCap / max(cssW, cssH), sqrt(8,294,400 / (cssW * cssH))))
-buffer = round(cssW * effectiveScale) x round(cssH * effectiveScale)
-edgeCap = min(3840, GL MAX_TEXTURE_SIZE, min(GL MAX_VIEWPORT_DIMS))
-```
+### Terrain, DEM streaming and fades
 
-The pixel cap is 8,294,400 = 3840x2160. On this host WebGL's limits exceed 3840, so the cap is 3840 px on the longest edge and 3840x2160 pixels. Verified buffers: CSS 3840x2160 DPR1 -> 3840x2160; CSS 2560x1440 DPR1.5 -> 3840x2160; CSS 1920x1080 DPR2 -> 3840x2160; CSS 3440x1440 DPR1 -> 3440x1440. Layout and overlay geometry always use CSS pixels, never device pixels.
+- **Mid-relief:** `ensureMidRelief()` lazy-loads `indonesia-big-2026-mid-relief.png` on the first zoom frame above 1.12x. It is the z7 Terrarium whole-home crop, 4096x2458, `u_crop = [0,-127.2,1920,1152]`, `u_step=1`. If the PNG fails, `midFailed` is recorded and overview alone is used (`u_definition=0`).
+- **Exact PNG tile decoding:** `fetchTerrariumTile` reads the tile as an `ArrayBuffer` and `decodeTerrariumTile` parses PNG signature/IHDR/IDAT chunks directly, validating 256x256, 8-bit, non-interlaced color type 2 (RGB) or 6 (RGBA). It concatenates IDAT data, inflates the zlib stream with `DecompressionStream('deflate')`, unfilters scanlines for filters 0..4, strips alpha for RGBA, and passes exact RGB samples to `decodeTilePixels` (`3.6 * sqrt(max(0, R*256 + G + B/256 - 32768))`, capped at 255). No `createImageBitmap` or Canvas2D path is used, because Chromium 159/Helium color management/dithering can shift RGB samples by ±1-2, and a 1-LSB shift in Terrarium's R high byte is 256 metres of false elevation. Unsupported color types/bit depths/interlacing, truncated or corrupt chunks, bad scanline lengths, or a missing `DecompressionStream` throw cleanly so `masks.worker.ts` posts `detailUnavailable` and keeps mid/overview fallback; there is deliberately no unsafe canvas fallback. LRU cache (150 tiles), 66-tile budget, concurrency 5 and abort behavior are unchanged.
+- **Local Terrarium:** each worker field job also tries `fetchTerrariumDetail({view: fieldRect, w: fieldWpx, h: fieldHpx})`. Terrain rect equals the padded field rect; the tile zoom is the highest `z` in 8..12 where natural tile output width/height fit the field pixel dims and the tile count is <=66. No tile requests happen at Fit or `z <= 1.12`. Failed/absent tiles or decode errors post `detailUnavailable` and keep mid/overview fallback. `u_step = 2^(7-tileZ)`; local `u_crop` is the field GL rect. The heightmap is encoded with the prototype `encodeRelief` (R height, G sun, B ridge amplitude) and uploaded LINEAR, CLAMP_TO_EDGE, raw RGB8.
+- **Terrain choice:** if a local DEM rect contains the view, use `local`; else if mid is ready, use `mid`; else `overview`. `u_definition = t²(3−2t)` with `t = clamp(log(z/1.12)/log(5),0,1)` for any usable DEM, zero without one; full local treatment from z=5.6. QA verifies West Kalimantan 4x uses mid z7 with `u_definition=0.8871542` and no tile requests, Sintang 8x local z8 step 0.5, Badung 24x local z10 step 0.125.
+- **Terrain georeference (exact EPSG:4326):** `lon(x) = 90.953823 + x/35.46239902584`, `lat(y) = 12.819196 - (y+64.8)/35.4515643003` at BIG CPU pixel centers, then standard XYZ Mercator only for tile sampling; the SVG is never Mercator warped. The old prototype degrees formula is superseded. Tile z is capped at 12 (no deeper tiles; 160x magnifies z12 detail), cache LRU holds 150 tiles, concurrency 5.
+- **World-space fade:** when the chosen terrain source/rect/step changes (mid↔local, local revision replacement, or fallback) — and when a new worker field arrives — the engine snapshots the current relief FBO into a prior target and starts `u_resolve=0` with `u_priorView` = prior camera GL rect. Over 420 ms `u_resolve` eases to 1; zoom tide blends the prior relief by world coordinates before drawing tide/borders, then releases the prior target at settle. Picking, hover, readout and screen-space UI are unaffected and immediate. Reduced motion skips the snapshot (`u_resolve=1`). `u_blend` and `u_resolve` are 1 when idle; `u_prior` binds current base when there is no fade.
 
-Motion downscaling (rendering at lower resolution during drag/flight and restoring at rest) was optional and is not implemented; the buffer stays at the capped DPR size. The existing software-renderer throttle still limits animated pass-2 redraws to about 15 fps while a region is active, and pass 1 re-renders only on target changes.
+## Public API and QA surface
 
-## Region picking and encoding
+`createMap(canvas, options)` defaults `maxZoom` to 160 (`MAX_ZOOM`). Options: `assetBase`, `initialCamera`, `maxZoom`, `pickFallback`, `onHover`, `onSelect`, `onView`, `onReady`, `onError`. `MapEngine` keeps the prior methods (`ready`, `isReady`, `getView`, `project`, `pickWorld`, `pickClient`, `setSelected`, `setHover`, `clearHover`, `focusBounds`, `focusPoint`, `zoomBy`, `panByViewport`, `flyToCamera`, `flyHome`, `reset`, `destroy`). Public camera/rect coordinates remain q4 1600x960; `big-world.ts` converts internally to BIG/GL.
 
-Index encoding is unchanged:
+`MapView` includes `home`, `homeScale` plus non-visual zoom state: `zoomMode` (`responsive|zoom`), `definition`, `fieldSource` (`home|worker`), `fieldZ`, `fieldRevision`, `fieldWidth`, `fieldHeight`, `fieldRect`, `terrainSource` (`overview|mid|local`), `terrainZ`, `terrainStep`, `terrainRevision`, `fieldAccepted`, `fieldRequested`, `staleMaskReplies`, `detailAccepted`, `localTerrainCount`, `workerMid`, `reducedMotion`, `stillTime`, `resolve`, `priorActive`, `terrainError`, `workerError`, `workerRejected`, `workerRestarts`. `ExploreMap.svelte` publishes these as `data-*` attributes on `main.explore` (plus existing `data-camera`, `data-home-scale`, `data-map-ready`) and exposes `window.__explonusaMap` only in dev builds for e2e control. `resolve`/`priorActive` are updated on rendered frames; worker failure messages are diagnostic and never throw uncaught page errors.
 
-```text
-key    = r + 256*g + 65536*b
-island = floor((key + 16) / 576)
-region = key - 576*island
-```
+## Known limits
 
-- `key = 0` or `region = 0` returns `null`; valid regions are 1..514, islands start at 1.
-- Pointer client coordinates convert to CSS canvas coordinates, then invert the current view with `screenToWorld(view, ...)` (the same responsive camera used by the display and overlays). GPU readback reads the index texture at `col = floor(world.x * 2.4)`, `row = floor(world.y * 2.4)` via a 1x1 FBO. Bounds checks reject `col/row` outside `[0,3840) x [0,2304)` (`ok: true, hit: null`), so wing and out-of-atlas clicks never clamp or wrap ids.
-- If readback is unavailable, `options.pickFallback` runs `pickRegionByGeometry` over the quantized even-odd polygons with bbox rejection. It also rejects wing coordinates via bbox bounds.
-- 226 of 514 regions span more than one island. Pointer picks preserve the exact island id at the pixel; search and pins use the region's dominant island id from metadata.
-- Hover/selection timing is unchanged: active = selected or hovered; wake 420/580 ms; light waits 115 ms dwell then 330/260 ms; `u_reveal = ease(wake)`, `u_amount = ease(light)`.
-
-## Public API
-
-```ts
-import { createMap } from '$lib/engine';
-
-const map = createMap(canvas, {
-	assetBase: '/shaders/textures',
-	maxZoom: 8,
-	pickFallback: (x, y) => null,
-	onHover(hit) {},
-	onSelect(hit) {},
-	onView(view) {},
-	onReady() {},
-	onError(error) {},
-});
-```
-
-`RegionHit = { regionId, island }`. `MapView = { rect, camera, width, height, maxZoom, home, homeScale }`. `home` is the responsive world rect at zoom 1, `homeScale` is `s`.
-
-`MapEngine` exposes `ready`, `isReady()`, `getView()`, `project(x, y)`, `pickWorld(x, y)`, `pickClient(clientX, clientY)`, `setSelected(hit | null)`, `setHover(hit | null)`, `clearHover()`, `focusBounds(bbox, options?)`, `focusPoint(x, y, zoom, options?)`, `zoomBy(factor, options?)`, `panByViewport(dx, dy, ms?)`, `flyToCamera(camera, ms?)`, `flyHome(ms?)`, `reset(ms?)` and `destroy()`. `camera.ts` also exports `homeScale`, `homeRect`, `viewForCamera`, `screenToWorld`, `worldToScreen` and `limitCamera`; the package entry re-exports the pure camera helpers used by UI and tests.
-
-`destroy()` cancels rAF, removes canvas/window/document/media listeners, disconnects ResizeObserver, deletes programs, textures, framebuffers and buffers, drops the renderer and calls `WEBGL_lose_context.loseContext()`.
-
-`ExploreMap.svelte` publishes non-visual QA attributes on `main.explore`: `data-map-ready`, `data-camera="x,y,z"` (4 decimals) and `data-home-scale="s"` (4 decimals). They are derived from `discovery.mapView` and are used by the resize/DPR tests.
-
-## Wired, adapted and deferred
-
-| Capability                                                                     | Status in this build                                                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Responsive relief/tide pair + wings texture                                    | Wired verbatim at runtime. Original static pair archived and never imported.                                                                                                                                                                                 |
-| Responsive home camera `s = min(W/1600, H/800)`                                | Wired into engine view, display `u_home`, picking inversion, focus framing, wheel/pinch, overlays and tests.                                                                                                                                                 |
-| Drawing-buffer passes at viewport aspect, DPR cap                              | Wired. Targets resized on buffer-size changes; pass 1 re-renders on target changes; pass 2 re-renders selection/time.                                                                                                                                        |
-| Pan, cursor-anchored wheel zoom, pinch, flights, reduced motion, Fit Indonesia | Wired with responsive home rect and `MAX_ZOOM = 8`.                                                                                                                                                                                                          |
-| Resize at home vs resize zoomed                                                | Wired: home refits; zoomed preserves centre, zoom and selection. Verified in e2e.                                                                                                                                                                            |
-| GPU index readback + CPU polygon fallback, no edge wrapping                    | Wired. Wing hover/click returns null; interior Sintang pick works at 3440x1440.                                                                                                                                                                              |
-| Hover veil/tide, selection, overlays, panels, local AI                         | Wired; overlay metrics and pin rings follow `pe9hN` for desktop >=1600 CSS px, mobile `<=820px` styles unchanged.                                                                                                                                            |
-| Worker masks (`masks.worker.ts`, `mask-graph.ts`)                              | Still opt-in `RefinementPipeline` only. Mask rasterizer, coast distance, small-island stamp and transferable replies were ported earlier; inland divide channel saturates because approved SVG has no regency divide polylines. Not instantiated by the map. |
-| Mapzen Terrarium tiles / relief encode (`tiles.ts`, `relief.ts`)               | Still opt-in pipeline only. No tile request is made by the responsive map.                                                                                                                                                                                   |
-| Zoom shaders / DEM zoom detail                                                 | Deferred by scope. Design-folder zoom shaders and QA textures are not copied, imported or wired; zoom remains magnification of the responsive home render.                                                                                                   |
-
-### Known limits
-
-- Zoomed views keep magnification semantics: passes always render home framing at zoom 1, so beyond 1x the display samples a magnified subrect. Home frames at 4K/DPR are sharper than before, but deep zoom does not gain local detail. Zoom-detail design is deferred until the user's design agent delivers zoom shaders/QA.
-- Optional motion downscaling is not implemented; only the software-renderer pass-2 throttle applies.
-- At 2560x1440 the Pen frame's Map position container is 298 px wide whereas the other three frames and q4UL7 are 252 px. The implementation follows the handoff rules and keeps 252 px at every viewport; the 212 px ruler plus label extends visually without clipping (no overflow hidden), so the frame is reported as an anomaly rather than hard-coded.
-- At QHD with a 500 km ruler, the scale content (212 px bar + 14 px gap + label) is wider than the 252 px position box, matching the measured Pen layout anomaly.
-
-## Verification notes
-
-- `pnpm check`: clean formatting, lint and type checks.
-- `pnpm build`: static client and SvelteKit server build chunks complete; adapter-static writes `build/`.
-- `pnpm test:e2e`: 15 Playwright tests pass (6 existing smoke/explore tests plus 9 responsive tests). Responsive coverage includes the four reference frames, DPR 150%/200% buffers, resize while zoomed, resize at home, Fit Indonesia, ultrawide wings and edge picking, plus GPU/CPU no-wrap checks.
-- Measured max pin-centre deviation from the Pen frames at DPR1: 0.008 px at 1920x1080, 0.015 px at 2560x1440, 0.014 px at 3840x2160, 0.015 px at 3440x1440. Measured ring-size deviations are at most 0.015 px.
-- Measured ruler widths: 159.28 px at 1920x1080 (Pen 159), 212.38 px at 2560x1440 (Pen 212), 159.28 px at 3840x2160 (Pen 159), 119.45 px at 3440x1440 (Pen 119).
-- Verified buffers: 3840x2160 at CSS 3840x2160 DPR1, CSS 2560x1440 DPR1.5 and CSS 1920x1080 DPR2.
-- The opt-in worker mask boundary remains available for future zoom detail; it is intentionally not part of this round's runtime.
+- Streamed tiles stop at z12; beyond that the local z12 relief is magnified up to 160x. Very wide zoom levels that would require more than 66 tiles at z8 keep the mid-relief fallback until the view fits.
+- The field texture cap (2640 px edge) can be below a 4K buffer's raw resolution; stored shore distances remain accurate in camera-zoom units and index sampling remains texel-exact for the field resolution.
+- Brittle/rapid camera changes reject stale worker replies and fall back to home masks or prior fields until the latest field arrives; new field/terrain arrivals crossfade in world space over 420 ms but screen-space pointer selection switches immediately. Stale worker protocol replies are replayed once on a fresh worker URL; a long-lived dev tab that missed HMR updates needs a hard reload.
+- The live zoom look is unchanged: approved shaders/textures remain byte-identical and the clean Tana Toraja 6.5x render matches the approved zs9IT/ObV6s/BGhzu detail character in both Helium (Chromium 159 Metal) and Chromium 161 after the exact PNG decode fix (see `docs/testing.md`).
+- Local Terrarium detail requires 8-bit non-interlaced 256x256 RGB/RGBA PNG tiles and `DecompressionStream('deflate')` in the worker; if a tile uses another PNG format or the API is unavailable, the error is reported and the approved mid/overview relief remains instead of risking color-managed elevation corruption.
+- SwiftShader rendering of deep zoom local relief is CPU-slow; the suite uses reduced motion for deterministic worker/terrain tests and stubs Terrarium requests. Optional motion downscaling is not implemented (only the existing software pass-2 throttle remains).
+- `qa-fixture.ts` uses WebGL1 with the approved shader sources and QA bindings; on this host's SwiftShader its reference-PNG residuals are larger than the design agent's reported 1/3/7 max (see `docs/testing.md`) while mean errors remain below 1/255. Fit parity with the same shaders is at most 1/255.
+- Multi-island regions still use the dominant metadata island for search/library selections; pointer picks preserve exact pixel island ids. CPU fallback picking uses the compact 0.35 world-px geometry approximation.
 
 ## Version pins
 
-- SvelteKit `2.70.4` is the latest 2.x; the current `sv` scaffolder defaults to SvelteKit 3, so the kit line is pinned explicitly to match the requested SvelteKit 2 build.
-- Svelte `5.61.1` is pinned instead of newer `5.62.0` because Svelte 5.62 emits a `{@const}` deprecation warning from SvelteKit 2's generated root during build. The build is clean on 5.61.1.
-- Vite+ `1.10.0` bundles Vite core `8.4.2000` (Vite 8.4.2), Rolldown 1.4.0, Oxlint 1.97.0, Oxfmt 0.82.0, tsrs 7.1.0-rc.1 and Vitest 5.1.2. `pnpm-workspace.yaml` overrides `vite@*` to `@voidzero-dev/vite-plus-core@8.4.2000` and `vitest@*` to `5.1.2`.
-- `pngjs` 7.0.0 is a build-time-only dev dependency used by `scripts/generate-geography.mjs` to sample the index texture.
+- SvelteKit `2.70.4`, Svelte `5.61.1` (avoid 5.62 `{@const}` deprecation from SvelteKit 2), Vite+ `1.10.0` bundling Vite core `8.4.2000`, Rolldown `1.4.0`, Oxlint `1.97.0`, Oxfmt `0.82.0`, tsrs `7.1.0-rc.1` and Vitest `5.1.2`; `pnpm-workspace.yaml` keeps the Vite/Vitest overrides. `pngjs` `7.0.0` is build-time-only for the generator and test helpers.
