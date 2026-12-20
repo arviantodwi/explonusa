@@ -1,0 +1,9351 @@
+{
+  "source": "indonesia-geographic-2026-06-smooth-20.svg",
+  "frame": {
+    "width": 1600,
+    "height": 960,
+    "sourceViewBox": "0 0 3200 1920"
+  },
+  "verification": {
+    "indexTexture": "indonesia-big-2026-index-20.png",
+    "indexSize": [
+      3840,
+      2304
+    ],
+    "indexScale": 2.4,
+    "regions": 514,
+    "indexIdsMatched": 514,
+    "prototypeNamesMatched": 514,
+    "prototypeSpellingVariants": [
+      {
+        "id": 24,
+        "code": "12.01",
+        "slug": "region-12-01",
+        "approvedName": "Kabupaten Tapanuli Tengah",
+        "prototypeName": "Kabupaten Tapanuli_Tengah"
+      },
+      {
+        "id": 114,
+        "code": "16.73",
+        "slug": "region-16-73",
+        "approvedName": "Kota Lubuk Linggau",
+        "prototypeName": "Kota Lubuklinggau"
+      },
+      {
+        "id": 147,
+        "code": "19.71",
+        "slug": "region-19-71",
+        "approvedName": "Kota Pangkal Pinang",
+        "prototypeName": "Kota Pangkalpinang"
+      },
+      {
+        "id": 154,
+        "code": "21.72",
+        "slug": "region-21-72",
+        "approvedName": "Kota Tanjung Pinang",
+        "prototypeName": "Kota Tanjungpinang"
+      },
+      {
+        "id": 342,
+        "code": "62.71",
+        "slug": "region-62-71",
+        "approvedName": "Kota Palangkaraya",
+        "prototypeName": "Kota Palangka Raya"
+      },
+      {
+        "id": 389,
+        "code": "72.04",
+        "slug": "region-72-04",
+        "approvedName": "Kabupaten Toli-Toli",
+        "prototypeName": "Kabupaten Tolitoli"
+      },
+      {
+        "id": 394,
+        "code": "72.09",
+        "slug": "region-72-09",
+        "approvedName": "Kabupaten Tojo Una Una",
+        "prototypeName": "Kabupaten Tojo Una-Una"
+      },
+      {
+        "id": 439,
+        "code": "74.72",
+        "slug": "region-74-72",
+        "approvedName": "Kota Bau Bau",
+        "prototypeName": "Kota Baubau"
+      },
+      {
+        "id": 483,
+        "code": "92.03",
+        "slug": "region-92-03",
+        "approvedName": "Kabupaten Fak Fak",
+        "prototypeName": "Kabupaten Fakfak"
+      }
+    ],
+    "probeVotes": 58923,
+    "minPrimaryProbeVotes": 63,
+    "secondaryProbeVotes": {
+      "regions": 327,
+      "max": 48
+    },
+    "geometry": {
+      "tolerancePx": 0.35,
+      "quant": 10,
+      "inputPoints": 1881435,
+      "simplifiedPoints": 46946,
+      "rings": 7742
+    }
+  },
+  "regions": [
+    {
+      "id": 1,
+      "code": "11.01",
+      "slug": "region-11-01",
+      "province": "11",
+      "regency": "01",
+      "name": "Kabupaten Aceh Selatan",
+      "shortName": "Aceh Selatan",
+      "type": "Regency",
+      "bbox": [
+        176.98,
+        268.18,
+        28.56,
+        39.78
+      ],
+      "island": 2,
+      "islandPixels": 1715
+    },
+    {
+      "id": 2,
+      "code": "11.02",
+      "slug": "region-11-02",
+      "province": "11",
+      "regency": "02",
+      "name": "Kabupaten Aceh Tenggara",
+      "shortName": "Aceh Tenggara",
+      "type": "Regency",
+      "bbox": [
+        184.78,
+        267.91,
+        24.31,
+        24.33
+      ],
+      "island": 2,
+      "islandPixels": 1708
+    },
+    {
+      "id": 3,
+      "code": "11.03",
+      "slug": "region-11-03",
+      "province": "11",
+      "regency": "03",
+      "name": "Kabupaten Aceh Timur",
+      "shortName": "Aceh Timur",
+      "type": "Regency",
+      "bbox": [
+        186.25,
+        223.64,
+        22.56,
+        32.3
+      ],
+      "island": 2,
+      "islandPixels": 2221
+    },
+    {
+      "id": 4,
+      "code": "11.04",
+      "slug": "region-11-04",
+      "province": "11",
+      "regency": "04",
+      "name": "Kabupaten Aceh Tengah",
+      "shortName": "Aceh Tengah",
+      "type": "Regency",
+      "bbox": [
+        156.73,
+        232.31,
+        32.84,
+        23.11
+      ],
+      "island": 2,
+      "islandPixels": 1829
+    },
+    {
+      "id": 5,
+      "code": "11.05",
+      "slug": "region-11-05",
+      "province": "11",
+      "regency": "05",
+      "name": "Kabupaten Aceh Barat",
+      "shortName": "Aceh Barat",
+      "type": "Regency",
+      "bbox": [
+        145.47,
+        238.39,
+        18.32,
+        19.01
+      ],
+      "island": 2,
+      "islandPixels": 1140
+    },
+    {
+      "id": 6,
+      "code": "11.06",
+      "slug": "region-11-06",
+      "province": "11",
+      "regency": "06",
+      "name": "Kabupaten Aceh Besar",
+      "shortName": "Aceh Besar",
+      "type": "Regency",
+      "bbox": [
+        118.74,
+        207.56,
+        25.67,
+        21.91
+      ],
+      "island": 2,
+      "islandPixels": 1153
+    },
+    {
+      "id": 7,
+      "code": "11.07",
+      "slug": "region-11-07",
+      "province": "11",
+      "regency": "07",
+      "name": "Kabupaten Pidie",
+      "shortName": "Pidie",
+      "type": "Regency",
+      "bbox": [
+        141.01,
+        214.18,
+        22.22,
+        26.42
+      ],
+      "island": 2,
+      "islandPixels": 1295
+    },
+    {
+      "id": 8,
+      "code": "11.08",
+      "slug": "region-11-08",
+      "province": "11",
+      "regency": "08",
+      "name": "Kabupaten Aceh Utara",
+      "shortName": "Aceh Utara",
+      "type": "Regency",
+      "bbox": [
+        172.37,
+        223.25,
+        21.57,
+        15.52
+      ],
+      "island": 2,
+      "islandPixels": 1109
+    },
+    {
+      "id": 9,
+      "code": "11.09",
+      "slug": "region-11-09",
+      "province": "11",
+      "regency": "09",
+      "name": "Kabupaten Simeulue",
+      "shortName": "Simeulue",
+      "type": "Regency",
+      "bbox": [
+        130.97,
+        289.57,
+        38.5,
+        28.36
+      ],
+      "island": 38,
+      "islandPixels": 710
+    },
+    {
+      "id": 10,
+      "code": "11.10",
+      "slug": "region-11-10",
+      "province": "11",
+      "regency": "10",
+      "name": "Kabupaten Aceh Singkil",
+      "shortName": "Aceh Singkil",
+      "type": "Regency",
+      "bbox": [
+        180.95,
+        302.42,
+        33.11,
+        17.88
+      ],
+      "island": 2,
+      "islandPixels": 641
+    },
+    {
+      "id": 11,
+      "code": "11.11",
+      "slug": "region-11-11",
+      "province": "11",
+      "regency": "11",
+      "name": "Kabupaten Bireuen",
+      "shortName": "Bireuen",
+      "type": "Regency",
+      "bbox": [
+        158.78,
+        222.83,
+        17.69,
+        11.44
+      ],
+      "island": 2,
+      "islandPixels": 735
+    },
+    {
+      "id": 12,
+      "code": "11.12",
+      "slug": "region-11-12",
+      "province": "11",
+      "regency": "12",
+      "name": "Kabupaten Aceh Barat Daya",
+      "shortName": "Aceh Barat Daya",
+      "type": "Regency",
+      "bbox": [
+        166.4,
+        257.75,
+        16.84,
+        15.37
+      ],
+      "island": 2,
+      "islandPixels": 770
+    },
+    {
+      "id": 13,
+      "code": "11.13",
+      "slug": "region-11-13",
+      "province": "11",
+      "regency": "13",
+      "name": "Kabupaten Gayo Lues",
+      "shortName": "Gayo Lues",
+      "type": "Regency",
+      "bbox": [
+        170.29,
+        252.2,
+        35.63,
+        18
+      ],
+      "island": 2,
+      "islandPixels": 2267
+    },
+    {
+      "id": 14,
+      "code": "11.14",
+      "slug": "region-11-14",
+      "province": "11",
+      "regency": "14",
+      "name": "Kabupaten Aceh Jaya",
+      "shortName": "Aceh Jaya",
+      "type": "Regency",
+      "bbox": [
+        127.91,
+        223.49,
+        22.48,
+        26.13
+      ],
+      "island": 2,
+      "islandPixels": 1587
+    },
+    {
+      "id": 15,
+      "code": "11.15",
+      "slug": "region-11-15",
+      "province": "11",
+      "regency": "15",
+      "name": "Kabupaten Nagan Raya",
+      "shortName": "Nagan Raya",
+      "type": "Regency",
+      "bbox": [
+        154.72,
+        241.87,
+        18.02,
+        26.63
+      ],
+      "island": 2,
+      "islandPixels": 1440
+    },
+    {
+      "id": 16,
+      "code": "11.16",
+      "slug": "region-11-16",
+      "province": "11",
+      "regency": "16",
+      "name": "Kabupaten Aceh Tamiang",
+      "shortName": "Aceh Tamiang",
+      "type": "Regency",
+      "bbox": [
+        200.2,
+        245.09,
+        16.52,
+        18.74
+      ],
+      "island": 2,
+      "islandPixels": 893
+    },
+    {
+      "id": 17,
+      "code": "11.17",
+      "slug": "region-11-17",
+      "province": "11",
+      "regency": "17",
+      "name": "Kabupaten Bener Meriah",
+      "shortName": "Bener Meriah",
+      "type": "Regency",
+      "bbox": [
+        166.06,
+        231.8,
+        22.33,
+        11.68
+      ],
+      "island": 2,
+      "islandPixels": 784
+    },
+    {
+      "id": 18,
+      "code": "11.18",
+      "slug": "region-11-18",
+      "province": "11",
+      "regency": "18",
+      "name": "Kabupaten Pidie Jaya",
+      "shortName": "Pidie Jaya",
+      "type": "Regency",
+      "bbox": [
+        149.73,
+        222.23,
+        10.18,
+        11.45
+      ],
+      "island": 2,
+      "islandPixels": 387
+    },
+    {
+      "id": 19,
+      "code": "11.71",
+      "slug": "region-11-71",
+      "province": "11",
+      "regency": "71",
+      "name": "Kota Banda Aceh",
+      "shortName": "Banda Aceh",
+      "type": "City",
+      "bbox": [
+        127.62,
+        212.93,
+        3.11,
+        2.81
+      ],
+      "island": 2,
+      "islandPixels": 24
+    },
+    {
+      "id": 20,
+      "code": "11.72",
+      "slug": "region-11-72",
+      "province": "11",
+      "regency": "72",
+      "name": "Kota Sabang",
+      "shortName": "Sabang",
+      "type": "City",
+      "bbox": [
+        122.84,
+        199.19,
+        7.88,
+        9.01
+      ],
+      "island": 143,
+      "islandPixels": 47
+    },
+    {
+      "id": 21,
+      "code": "11.73",
+      "slug": "region-11-73",
+      "province": "11",
+      "regency": "73",
+      "name": "Kota Lhokseumawe",
+      "shortName": "Lhokseumawe",
+      "type": "City",
+      "bbox": [
+        179.45,
+        223.86,
+        4.51,
+        4.77
+      ],
+      "island": 2,
+      "islandPixels": 54
+    },
+    {
+      "id": 22,
+      "code": "11.74",
+      "slug": "region-11-74",
+      "province": "11",
+      "regency": "74",
+      "name": "Kota Langsa",
+      "shortName": "Langsa",
+      "type": "City",
+      "bbox": [
+        204.33,
+        243.96,
+        6.4,
+        4.61
+      ],
+      "island": 2,
+      "islandPixels": 91
+    },
+    {
+      "id": 23,
+      "code": "11.75",
+      "slug": "region-11-75",
+      "province": "11",
+      "regency": "75",
+      "name": "Kota Subulussalam",
+      "shortName": "Subulussalam",
+      "type": "City",
+      "bbox": [
+        201.33,
+        289.81,
+        10.35,
+        15.08
+      ],
+      "island": 2,
+      "islandPixels": 484
+    },
+    {
+      "id": 24,
+      "code": "12.01",
+      "slug": "region-12-01",
+      "province": "12",
+      "regency": "01",
+      "name": "Kabupaten Tapanuli Tengah",
+      "shortName": "Tapanuli Tengah",
+      "type": "Regency",
+      "bbox": [
+        208.99,
+        310.43,
+        30.57,
+        26.22
+      ],
+      "island": 2,
+      "islandPixels": 918
+    },
+    {
+      "id": 25,
+      "code": "12.02",
+      "slug": "region-12-02",
+      "province": "12",
+      "regency": "02",
+      "name": "Kabupaten Tapanuli Utara",
+      "shortName": "Tapanuli Utara",
+      "type": "Regency",
+      "bbox": [
+        227.5,
+        307.58,
+        24.54,
+        22.67
+      ],
+      "island": 2,
+      "islandPixels": 1590
+    },
+    {
+      "id": 26,
+      "code": "12.03",
+      "slug": "region-12-03",
+      "province": "12",
+      "regency": "03",
+      "name": "Kabupaten Tapanuli Selatan",
+      "shortName": "Tapanuli Selatan",
+      "type": "Regency",
+      "bbox": [
+        231.35,
+        315.93,
+        25.15,
+        33.95
+      ],
+      "island": 2,
+      "islandPixels": 1717
+    },
+    {
+      "id": 27,
+      "code": "12.04",
+      "slug": "region-12-04",
+      "province": "12",
+      "regency": "04",
+      "name": "Kabupaten Nias",
+      "shortName": "Nias",
+      "type": "Regency",
+      "bbox": [
+        193.04,
+        340.52,
+        15.77,
+        11.78
+      ],
+      "island": 20,
+      "islandPixels": 342
+    },
+    {
+      "id": 28,
+      "code": "12.05",
+      "slug": "region-12-05",
+      "province": "12",
+      "regency": "05",
+      "name": "Kabupaten Langkat",
+      "shortName": "Langkat",
+      "type": "Regency",
+      "bbox": [
+        202.34,
+        251.61,
+        25.51,
+        32.02
+      ],
+      "island": 2,
+      "islandPixels": 2502
+    },
+    {
+      "id": 29,
+      "code": "12.06",
+      "slug": "region-12-06",
+      "province": "12",
+      "regency": "06",
+      "name": "Kabupaten Karo",
+      "shortName": "Karo",
+      "type": "Regency",
+      "bbox": [
+        205.41,
+        280.32,
+        21.43,
+        14.79
+      ],
+      "island": 2,
+      "islandPixels": 904
+    },
+    {
+      "id": 30,
+      "code": "12.07",
+      "slug": "region-12-07",
+      "province": "12",
+      "regency": "07",
+      "name": "Kabupaten Deli Serdang",
+      "shortName": "Deli Serdang",
+      "type": "Regency",
+      "bbox": [
+        222.06,
+        263.26,
+        14.1,
+        25.62
+      ],
+      "island": 2,
+      "islandPixels": 1055
+    },
+    {
+      "id": 31,
+      "code": "12.08",
+      "slug": "region-12-08",
+      "province": "12",
+      "regency": "08",
+      "name": "Kabupaten Simalungun",
+      "shortName": "Simalungun",
+      "type": "Regency",
+      "bbox": [
+        224.02,
+        281.1,
+        30.48,
+        20.89
+      ],
+      "island": 2,
+      "islandPixels": 1892
+    },
+    {
+      "id": 32,
+      "code": "12.09",
+      "slug": "region-12-09",
+      "province": "12",
+      "regency": "09",
+      "name": "Kabupaten Asahan",
+      "shortName": "Asahan",
+      "type": "Regency",
+      "bbox": [
+        240,
+        284.98,
+        27.1,
+        18.96
+      ],
+      "island": 2,
+      "islandPixels": 1526
+    },
+    {
+      "id": 33,
+      "code": "12.10",
+      "slug": "region-12-10",
+      "province": "12",
+      "regency": "10",
+      "name": "Kabupaten Labuhanbatu",
+      "shortName": "Labuhanbatu",
+      "type": "Regency",
+      "bbox": [
+        256.41,
+        297.95,
+        21.64,
+        27.77
+      ],
+      "island": 2,
+      "islandPixels": 1136
+    },
+    {
+      "id": 34,
+      "code": "12.11",
+      "slug": "region-12-11",
+      "province": "12",
+      "regency": "11",
+      "name": "Kabupaten Dairi",
+      "shortName": "Dairi",
+      "type": "Regency",
+      "bbox": [
+        206.17,
+        286.83,
+        20.65,
+        16.62
+      ],
+      "island": 2,
+      "islandPixels": 855
+    },
+    {
+      "id": 35,
+      "code": "12.12",
+      "slug": "region-12-12",
+      "province": "12",
+      "regency": "12",
+      "name": "Kabupaten Toba",
+      "shortName": "Toba",
+      "type": "Regency",
+      "bbox": [
+        234.67,
+        300.05,
+        20.44,
+        16.51
+      ],
+      "island": 2,
+      "islandPixels": 945
+    },
+    {
+      "id": 36,
+      "code": "12.13",
+      "slug": "region-12-13",
+      "province": "12",
+      "regency": "13",
+      "name": "Kabupaten Mandailing Natal",
+      "shortName": "Mandailing Natal",
+      "type": "Regency",
+      "bbox": [
+        232.35,
+        338.95,
+        33.93,
+        33.02
+      ],
+      "island": 2,
+      "islandPixels": 2673
+    },
+    {
+      "id": 37,
+      "code": "12.14",
+      "slug": "region-12-14",
+      "province": "12",
+      "regency": "14",
+      "name": "Kabupaten Nias Selatan",
+      "shortName": "Nias Selatan",
+      "type": "Regency",
+      "bbox": [
+        194.18,
+        348.36,
+        42.15,
+        49.23
+      ],
+      "island": 20,
+      "islandPixels": 542
+    },
+    {
+      "id": 38,
+      "code": "12.15",
+      "slug": "region-12-15",
+      "province": "12",
+      "regency": "15",
+      "name": "Kabupaten Pakpak Bharat",
+      "shortName": "Pakpak Bharat",
+      "type": "Regency",
+      "bbox": [
+        210.28,
+        296.42,
+        11.76,
+        15.43
+      ],
+      "island": 2,
+      "islandPixels": 554
+    },
+    {
+      "id": 39,
+      "code": "12.16",
+      "slug": "region-12-16",
+      "province": "12",
+      "regency": "16",
+      "name": "Kabupaten Humbang Hasundutan",
+      "shortName": "Humbang Hasundutan",
+      "type": "Regency",
+      "bbox": [
+        215.66,
+        305.56,
+        21.02,
+        14.11
+      ],
+      "island": 2,
+      "islandPixels": 965
+    },
+    {
+      "id": 40,
+      "code": "12.17",
+      "slug": "region-12-17",
+      "province": "12",
+      "regency": "17",
+      "name": "Kabupaten Samosir",
+      "shortName": "Samosir",
+      "type": "Regency",
+      "bbox": [
+        220.66,
+        296.04,
+        17.71,
+        13.08
+      ],
+      "island": 2,
+      "islandPixels": 751
+    },
+    {
+      "id": 41,
+      "code": "12.18",
+      "slug": "region-12-18",
+      "province": "12",
+      "regency": "18",
+      "name": "Kabupaten Serdang Bedagai",
+      "shortName": "Serdang Bedagai",
+      "type": "Regency",
+      "bbox": [
+        229.97,
+        266.99,
+        22.7,
+        22.63
+      ],
+      "island": 2,
+      "islandPixels": 793
+    },
+    {
+      "id": 42,
+      "code": "12.19",
+      "slug": "region-12-19",
+      "province": "12",
+      "regency": "19",
+      "name": "Kabupaten Batu Bara",
+      "shortName": "Batu Bara",
+      "type": "Regency",
+      "bbox": [
+        243.89,
+        277.31,
+        16.31,
+        12.33
+      ],
+      "island": 2,
+      "islandPixels": 364
+    },
+    {
+      "id": 43,
+      "code": "12.20",
+      "slug": "region-12-20",
+      "province": "12",
+      "regency": "20",
+      "name": "Kabupaten Padang Lawas Utara",
+      "shortName": "Padang Lawas Utara",
+      "type": "Regency",
+      "bbox": [
+        248.41,
+        318.35,
+        29,
+        24.45
+      ],
+      "island": 2,
+      "islandPixels": 1610
+    },
+    {
+      "id": 44,
+      "code": "12.21",
+      "slug": "region-12-21",
+      "province": "12",
+      "regency": "21",
+      "name": "Kabupaten Padang Lawas",
+      "shortName": "Padang Lawas",
+      "type": "Regency",
+      "bbox": [
+        250.14,
+        332.9,
+        22.7,
+        23.46
+      ],
+      "island": 2,
+      "islandPixels": 1602
+    },
+    {
+      "id": 45,
+      "code": "12.22",
+      "slug": "region-12-22",
+      "province": "12",
+      "regency": "22",
+      "name": "Kabupaten Labuhanbatu Selatan",
+      "shortName": "Labuhanbatu Selatan",
+      "type": "Regency",
+      "bbox": [
+        257.76,
+        312.31,
+        22.41,
+        23.64
+      ],
+      "island": 2,
+      "islandPixels": 1260
+    },
+    {
+      "id": 46,
+      "code": "12.23",
+      "slug": "region-12-23",
+      "province": "12",
+      "regency": "23",
+      "name": "Kabupaten Labuhanbatu Utara",
+      "shortName": "Labuhanbatu Utara",
+      "type": "Regency",
+      "bbox": [
+        249.23,
+        294.34,
+        20.26,
+        25.44
+      ],
+      "island": 2,
+      "islandPixels": 1501
+    },
+    {
+      "id": 47,
+      "code": "12.24",
+      "slug": "region-12-24",
+      "province": "12",
+      "regency": "24",
+      "name": "Kabupaten Nias Utara",
+      "shortName": "Nias Utara",
+      "type": "Regency",
+      "bbox": [
+        180.37,
+        328.3,
+        14.24,
+        18.39
+      ],
+      "island": 20,
+      "islandPixels": 506
+    },
+    {
+      "id": 48,
+      "code": "12.25",
+      "slug": "region-12-25",
+      "province": "12",
+      "regency": "25",
+      "name": "Kabupaten Nias Barat",
+      "shortName": "Nias Barat",
+      "type": "Regency",
+      "bbox": [
+        186.52,
+        343.52,
+        10.61,
+        11.24
+      ],
+      "island": 20,
+      "islandPixels": 179
+    },
+    {
+      "id": 49,
+      "code": "12.71",
+      "slug": "region-12-71",
+      "province": "12",
+      "regency": "71",
+      "name": "Kota Medan",
+      "shortName": "Medan",
+      "type": "City",
+      "bbox": [
+        225.74,
+        266.42,
+        4.57,
+        9.49
+      ],
+      "island": 2,
+      "islandPixels": 114
+    },
+    {
+      "id": 50,
+      "code": "12.72",
+      "slug": "region-12-72",
+      "province": "12",
+      "regency": "72",
+      "name": "Kota Pematangsiantar",
+      "shortName": "Pematangsiantar",
+      "type": "City",
+      "bbox": [
+        238.14,
+        289.54,
+        2.68,
+        3.76
+      ],
+      "island": 2,
+      "islandPixels": 29
+    },
+    {
+      "id": 51,
+      "code": "12.73",
+      "slug": "region-12-73",
+      "province": "12",
+      "regency": "73",
+      "name": "Kota Sibolga",
+      "shortName": "Sibolga",
+      "type": "City",
+      "bbox": [
+        230.25,
+        326.64,
+        1.96,
+        1.69
+      ],
+      "island": 2,
+      "islandPixels": 5
+    },
+    {
+      "id": 52,
+      "code": "12.74",
+      "slug": "region-12-74",
+      "province": "12",
+      "regency": "74",
+      "name": "Kota Tanjungbalai",
+      "shortName": "Tanjungbalai",
+      "type": "City",
+      "bbox": [
+        260.02,
+        289.35,
+        2.53,
+        3.07
+      ],
+      "island": 2,
+      "islandPixels": 26
+    },
+    {
+      "id": 53,
+      "code": "12.75",
+      "slug": "region-12-75",
+      "province": "12",
+      "regency": "75",
+      "name": "Kota Binjai",
+      "shortName": "Binjai",
+      "type": "City",
+      "bbox": [
+        221.25,
+        270.22,
+        2.92,
+        4.27
+      ],
+      "island": 2,
+      "islandPixels": 40
+    },
+    {
+      "id": 54,
+      "code": "12.76",
+      "slug": "region-12-76",
+      "province": "12",
+      "regency": "76",
+      "name": "Kota Tebing Tinggi",
+      "shortName": "Tebing Tinggi",
+      "type": "City",
+      "bbox": [
+        241.16,
+        278.92,
+        2.35,
+        3.08
+      ],
+      "island": 2,
+      "islandPixels": 14
+    },
+    {
+      "id": 55,
+      "code": "12.77",
+      "slug": "region-12-77",
+      "province": "12",
+      "regency": "77",
+      "name": "Kota Padangsidimpuan",
+      "shortName": "Padangsidimpuan",
+      "type": "City",
+      "bbox": [
+        244.29,
+        335.07,
+        3.84,
+        5.15
+      ],
+      "island": 2,
+      "islandPixels": 64
+    },
+    {
+      "id": 56,
+      "code": "12.78",
+      "slug": "region-12-78",
+      "province": "12",
+      "regency": "78",
+      "name": "Kota Gunungsitoli",
+      "shortName": "Gunungsitoli",
+      "type": "City",
+      "bbox": [
+        192.59,
+        336.74,
+        7.46,
+        8.57
+      ],
+      "island": 20,
+      "islandPixels": 112
+    },
+    {
+      "id": 57,
+      "code": "13.01",
+      "slug": "region-13-01",
+      "province": "13",
+      "regency": "01",
+      "name": "Kabupaten Pesisir Selatan",
+      "shortName": "Pesisir Selatan",
+      "type": "Regency",
+      "bbox": [
+        276.07,
+        407.04,
+        29.47,
+        44.89
+      ],
+      "island": 2,
+      "islandPixels": 2471
+    },
+    {
+      "id": 58,
+      "code": "13.02",
+      "slug": "region-13-02",
+      "province": "13",
+      "regency": "02",
+      "name": "Kabupaten Solok",
+      "shortName": "Solok",
+      "type": "Regency",
+      "bbox": [
+        279.92,
+        394.44,
+        24.72,
+        23.55
+      ],
+      "island": 2,
+      "islandPixels": 1465
+    },
+    {
+      "id": 59,
+      "code": "13.03",
+      "slug": "region-13-03",
+      "province": "13",
+      "regency": "03",
+      "name": "Kabupaten Sijunjung",
+      "shortName": "Sijunjung",
+      "type": "Regency",
+      "bbox": [
+        290.65,
+        387.94,
+        22.42,
+        20.03
+      ],
+      "island": 2,
+      "islandPixels": 1285
+    },
+    {
+      "id": 60,
+      "code": "13.04",
+      "slug": "region-13-04",
+      "province": "13",
+      "regency": "04",
+      "name": "Kabupaten Tanah Datar",
+      "shortName": "Tanah Datar",
+      "type": "Regency",
+      "bbox": [
+        276.59,
+        386.94,
+        15.84,
+        11.26
+      ],
+      "island": 2,
+      "islandPixels": 563
+    },
+    {
+      "id": 61,
+      "code": "13.05",
+      "slug": "region-13-05",
+      "province": "13",
+      "regency": "05",
+      "name": "Kabupaten Padang Pariaman",
+      "shortName": "Padang Pariaman",
+      "type": "Regency",
+      "bbox": [
+        266.21,
+        388.2,
+        14.65,
+        16.37
+      ],
+      "island": 2,
+      "islandPixels": 544
+    },
+    {
+      "id": 62,
+      "code": "13.06",
+      "slug": "region-13-06",
+      "province": "13",
+      "regency": "06",
+      "name": "Kabupaten Agam",
+      "shortName": "Agam",
+      "type": "Regency",
+      "bbox": [
+        260.58,
+        379.62,
+        22.82,
+        13.25
+      ],
+      "island": 2,
+      "islandPixels": 905
+    },
+    {
+      "id": 63,
+      "code": "13.07",
+      "slug": "region-13-07",
+      "province": "13",
+      "regency": "07",
+      "name": "Kabupaten Lima Puluh Kota",
+      "shortName": "Lima Puluh Kota",
+      "type": "Regency",
+      "bbox": [
+        275.16,
+        366.18,
+        17.72,
+        23.49
+      ],
+      "island": 2,
+      "islandPixels": 1350
+    },
+    {
+      "id": 64,
+      "code": "13.08",
+      "slug": "region-13-08",
+      "province": "13",
+      "regency": "08",
+      "name": "Kabupaten Pasaman",
+      "shortName": "Pasaman",
+      "type": "Regency",
+      "bbox": [
+        259.75,
+        351.93,
+        18.02,
+        30.08
+      ],
+      "island": 2,
+      "islandPixels": 1590
+    },
+    {
+      "id": 65,
+      "code": "13.09",
+      "slug": "region-13-09",
+      "province": "13",
+      "regency": "09",
+      "name": "Kabupaten Kepulauan Mentawai",
+      "shortName": "Kepulauan Mentawai",
+      "type": "Regency",
+      "bbox": [
+        225.86,
+        405.48,
+        64.69,
+        78.78
+      ],
+      "island": 21,
+      "islandPixels": 1553
+    },
+    {
+      "id": 66,
+      "code": "13.10",
+      "slug": "region-13-10",
+      "province": "13",
+      "regency": "10",
+      "name": "Kabupaten Dharmasraya",
+      "shortName": "Dharmasraya",
+      "type": "Regency",
+      "bbox": [
+        301.09,
+        402.98,
+        22.18,
+        25.84
+      ],
+      "island": 2,
+      "islandPixels": 1193
+    },
+    {
+      "id": 67,
+      "code": "13.11",
+      "slug": "region-13-11",
+      "province": "13",
+      "regency": "11",
+      "name": "Kabupaten Solok Selatan",
+      "shortName": "Solok Selatan",
+      "type": "Regency",
+      "bbox": [
+        293.58,
+        408.4,
+        23.16,
+        21.28
+      ],
+      "island": 2,
+      "islandPixels": 1343
+    },
+    {
+      "id": 68,
+      "code": "13.12",
+      "slug": "region-13-12",
+      "province": "13",
+      "regency": "12",
+      "name": "Kabupaten Pasaman Barat",
+      "shortName": "Pasaman Barat",
+      "type": "Regency",
+      "bbox": [
+        242.72,
+        362.41,
+        26.53,
+        21.69
+      ],
+      "island": 2,
+      "islandPixels": 1569
+    },
+    {
+      "id": 69,
+      "code": "13.71",
+      "slug": "region-13-71",
+      "province": "13",
+      "regency": "71",
+      "name": "Kota Padang",
+      "shortName": "Padang",
+      "type": "City",
+      "bbox": [
+        271.41,
+        400.17,
+        12.64,
+        12.14
+      ],
+      "island": 2,
+      "islandPixels": 285
+    },
+    {
+      "id": 70,
+      "code": "13.72",
+      "slug": "region-13-72",
+      "province": "13",
+      "regency": "72",
+      "name": "Kota Solok",
+      "shortName": "Solok",
+      "type": "City",
+      "bbox": [
+        283.33,
+        400.62,
+        4.25,
+        2.29
+      ],
+      "island": 2,
+      "islandPixels": 22
+    },
+    {
+      "id": 71,
+      "code": "13.73",
+      "slug": "region-13-73",
+      "province": "13",
+      "regency": "73",
+      "name": "Kota Sawahlunto",
+      "shortName": "Sawahlunto",
+      "type": "City",
+      "bbox": [
+        287.65,
+        394.9,
+        3.71,
+        6.65
+      ],
+      "island": 2,
+      "islandPixels": 92
+    },
+    {
+      "id": 72,
+      "code": "13.74",
+      "slug": "region-13-74",
+      "province": "13",
+      "regency": "74",
+      "name": "Kota Padang Panjang",
+      "shortName": "Padang Panjang",
+      "type": "City",
+      "bbox": [
+        278.14,
+        391.99,
+        2.12,
+        1.24
+      ],
+      "island": 2,
+      "islandPixels": 9
+    },
+    {
+      "id": 73,
+      "code": "13.75",
+      "slug": "region-13-75",
+      "province": "13",
+      "regency": "75",
+      "name": "Kota Bukittinggi",
+      "shortName": "Bukittinggi",
+      "type": "City",
+      "bbox": [
+        277.17,
+        386.74,
+        2.21,
+        1.59
+      ],
+      "island": 2,
+      "islandPixels": 10
+    },
+    {
+      "id": 74,
+      "code": "13.76",
+      "slug": "region-13-76",
+      "province": "13",
+      "regency": "76",
+      "name": "Kota Payakumbuh",
+      "shortName": "Payakumbuh",
+      "type": "City",
+      "bbox": [
+        284.54,
+        384.16,
+        3.05,
+        2.74
+      ],
+      "island": 2,
+      "islandPixels": 29
+    },
+    {
+      "id": 75,
+      "code": "13.77",
+      "slug": "region-13-77",
+      "province": "13",
+      "regency": "77",
+      "name": "Kota Pariaman",
+      "shortName": "Pariaman",
+      "type": "City",
+      "bbox": [
+        269.54,
+        394.94,
+        3.29,
+        3.75
+      ],
+      "island": 2,
+      "islandPixels": 27
+    },
+    {
+      "id": 76,
+      "code": "14.01",
+      "slug": "region-14-01",
+      "province": "14",
+      "regency": "01",
+      "name": "Kabupaten Kampar",
+      "shortName": "Kampar",
+      "type": "Regency",
+      "bbox": [
+        280.02,
+        350.11,
+        36.56,
+        39.81
+      ],
+      "island": 2,
+      "islandPixels": 4242
+    },
+    {
+      "id": 77,
+      "code": "14.02",
+      "slug": "region-14-02",
+      "province": "14",
+      "regency": "02",
+      "name": "Kabupaten Indragiri Hulu",
+      "shortName": "Indragiri Hulu",
+      "type": "Regency",
+      "bbox": [
+        319.85,
+        375.95,
+        27.87,
+        35.41
+      ],
+      "island": 2,
+      "islandPixels": 3248
+    },
+    {
+      "id": 78,
+      "code": "14.03",
+      "slug": "region-14-03",
+      "province": "14",
+      "regency": "03",
+      "name": "Kabupaten Bengkalis",
+      "shortName": "Bengkalis",
+      "type": "Regency",
+      "bbox": [
+        295.93,
+        315.92,
+        45.51,
+        35.56
+      ],
+      "island": 2,
+      "islandPixels": 2526
+    },
+    {
+      "id": 79,
+      "code": "14.04",
+      "slug": "region-14-04",
+      "province": "14",
+      "regency": "04",
+      "name": "Kabupaten Indragiri Hilir",
+      "shortName": "Indragiri Hilir",
+      "type": "Regency",
+      "bbox": [
+        343.11,
+        362.82,
+        36.94,
+        49.21
+      ],
+      "island": 2,
+      "islandPixels": 5444
+    },
+    {
+      "id": 80,
+      "code": "14.05",
+      "slug": "region-14-05",
+      "province": "14",
+      "regency": "05",
+      "name": "Kabupaten Pelalawan",
+      "shortName": "Pelalawan",
+      "type": "Regency",
+      "bbox": [
+        311.53,
+        357.33,
+        54.84,
+        33.26
+      ],
+      "island": 2,
+      "islandPixels": 5276
+    },
+    {
+      "id": 81,
+      "code": "14.06",
+      "slug": "region-14-06",
+      "province": "14",
+      "regency": "06",
+      "name": "Kabupaten Rokan Hulu",
+      "shortName": "Rokan Hulu",
+      "type": "Regency",
+      "bbox": [
+        268.8,
+        336.25,
+        28.07,
+        31.46
+      ],
+      "island": 2,
+      "islandPixels": 3116
+    },
+    {
+      "id": 82,
+      "code": "14.07",
+      "slug": "region-14-07",
+      "province": "14",
+      "regency": "07",
+      "name": "Kabupaten Rokan Hilir",
+      "shortName": "Rokan Hilir",
+      "type": "Regency",
+      "bbox": [
+        275.37,
+        293.49,
+        31.4,
+        48.89
+      ],
+      "island": 2,
+      "islandPixels": 3658
+    },
+    {
+      "id": 83,
+      "code": "14.08",
+      "slug": "region-14-08",
+      "province": "14",
+      "regency": "08",
+      "name": "Kabupaten Siak",
+      "shortName": "Siak",
+      "type": "Regency",
+      "bbox": [
+        296.32,
+        342.37,
+        56.7,
+        24.36
+      ],
+      "island": 2,
+      "islandPixels": 3198
+    },
+    {
+      "id": 84,
+      "code": "14.09",
+      "slug": "region-14-09",
+      "province": "14",
+      "regency": "09",
+      "name": "Kabupaten Kuantan Singingi",
+      "shortName": "Kuantan Singingi",
+      "type": "Regency",
+      "bbox": [
+        297.72,
+        378.42,
+        26.66,
+        29.35
+      ],
+      "island": 2,
+      "islandPixels": 2232
+    },
+    {
+      "id": 85,
+      "code": "14.10",
+      "slug": "region-14-10",
+      "province": "14",
+      "regency": "10",
+      "name": "Kabupaten Kepulauan Meranti",
+      "shortName": "Kepulauan Meranti",
+      "type": "Regency",
+      "bbox": [
+        332.52,
+        336.82,
+        30.4,
+        21.64
+      ],
+      "island": 42,
+      "islandPixels": 564
+    },
+    {
+      "id": 86,
+      "code": "14.71",
+      "slug": "region-14-71",
+      "province": "14",
+      "regency": "71",
+      "name": "Kota Pekanbaru",
+      "shortName": "Pekanbaru",
+      "type": "City",
+      "bbox": [
+        306.43,
+        358.31,
+        8.34,
+        7.98
+      ],
+      "island": 2,
+      "islandPixels": 259
+    },
+    {
+      "id": 87,
+      "code": "14.72",
+      "slug": "region-14-72",
+      "province": "14",
+      "regency": "72",
+      "name": "Kota Dumai",
+      "shortName": "Dumai",
+      "type": "City",
+      "bbox": [
+        297.19,
+        312.69,
+        21.2,
+        23.27
+      ],
+      "island": 2,
+      "islandPixels": 849
+    },
+    {
+      "id": 88,
+      "code": "15.01",
+      "slug": "region-15-01",
+      "province": "15",
+      "regency": "01",
+      "name": "Kabupaten Kerinci",
+      "shortName": "Kerinci",
+      "type": "Regency",
+      "bbox": [
+        300.74,
+        428.13,
+        20.87,
+        23.03
+      ],
+      "island": 2,
+      "islandPixels": 1411
+    },
+    {
+      "id": 89,
+      "code": "15.02",
+      "slug": "region-15-02",
+      "province": "15",
+      "regency": "02",
+      "name": "Kabupaten Merangin",
+      "shortName": "Merangin",
+      "type": "Regency",
+      "bbox": [
+        312.85,
+        427.46,
+        32.18,
+        33.05
+      ],
+      "island": 2,
+      "islandPixels": 3083
+    },
+    {
+      "id": 90,
+      "code": "15.03",
+      "slug": "region-15-03",
+      "province": "15",
+      "regency": "03",
+      "name": "Kabupaten Sarolangun",
+      "shortName": "Sarolangun",
+      "type": "Regency",
+      "bbox": [
+        328.33,
+        434.6,
+        34.48,
+        25.96
+      ],
+      "island": 2,
+      "islandPixels": 2430
+    },
+    {
+      "id": 91,
+      "code": "15.04",
+      "slug": "region-15-04",
+      "province": "15",
+      "regency": "04",
+      "name": "Kabupaten Batanghari",
+      "shortName": "Batanghari",
+      "type": "Regency",
+      "bbox": [
+        340.54,
+        418.53,
+        29.46,
+        29.87
+      ],
+      "island": 2,
+      "islandPixels": 2230
+    },
+    {
+      "id": 92,
+      "code": "15.05",
+      "slug": "region-15-05",
+      "province": "15",
+      "regency": "05",
+      "name": "Kabupaten Muaro Jambi",
+      "shortName": "Muaro Jambi",
+      "type": "Regency",
+      "bbox": [
+        362.49,
+        415.19,
+        33.76,
+        27.86
+      ],
+      "island": 2,
+      "islandPixels": 2095
+    },
+    {
+      "id": 93,
+      "code": "15.06",
+      "slug": "region-15-06",
+      "province": "15",
+      "regency": "06",
+      "name": "Kabupaten Tanjung Jabung Barat",
+      "shortName": "Tanjung Jabung Barat",
+      "type": "Regency",
+      "bbox": [
+        345.46,
+        400.3,
+        27.46,
+        21.4
+      ],
+      "island": 2,
+      "islandPixels": 2053
+    },
+    {
+      "id": 94,
+      "code": "15.07",
+      "slug": "region-15-07",
+      "province": "15",
+      "regency": "07",
+      "name": "Kabupaten Tanjung Jabung Timur",
+      "shortName": "Tanjung Jabung Timur",
+      "type": "Regency",
+      "bbox": [
+        365.74,
+        404.51,
+        34.61,
+        23.94
+      ],
+      "island": 2,
+      "islandPixels": 2068
+    },
+    {
+      "id": 95,
+      "code": "15.08",
+      "slug": "region-15-08",
+      "province": "15",
+      "regency": "08",
+      "name": "Kabupaten Bungo",
+      "shortName": "Bungo",
+      "type": "Regency",
+      "bbox": [
+        309.81,
+        411.85,
+        31.79,
+        23.24
+      ],
+      "island": 2,
+      "islandPixels": 1947
+    },
+    {
+      "id": 96,
+      "code": "15.09",
+      "slug": "region-15-09",
+      "province": "15",
+      "regency": "09",
+      "name": "Kabupaten Tebo",
+      "shortName": "Tebo",
+      "type": "Regency",
+      "bbox": [
+        320.98,
+        404.65,
+        29.82,
+        30.2
+      ],
+      "island": 2,
+      "islandPixels": 2490
+    },
+    {
+      "id": 97,
+      "code": "15.71",
+      "slug": "region-15-71",
+      "province": "15",
+      "regency": "71",
+      "name": "Kota Jambi",
+      "shortName": "Jambi",
+      "type": "City",
+      "bbox": [
+        371.49,
+        424.41,
+        4.62,
+        4.4
+      ],
+      "island": 2,
+      "islandPixels": 69
+    },
+    {
+      "id": 98,
+      "code": "15.72",
+      "slug": "region-15-72",
+      "province": "15",
+      "regency": "72",
+      "name": "Kota Sungai Penuh",
+      "shortName": "Sungai Penuh",
+      "type": "City",
+      "bbox": [
+        303.97,
+        438.58,
+        6.31,
+        6.64
+      ],
+      "island": 2,
+      "islandPixels": 147
+    },
+    {
+      "id": 99,
+      "code": "16.01",
+      "slug": "region-16-01",
+      "province": "16",
+      "regency": "01",
+      "name": "Kabupaten Ogan Komering Ulu",
+      "shortName": "Ogan Komering Ulu",
+      "type": "Regency",
+      "bbox": [
+        374.18,
+        489.35,
+        28.3,
+        21.24
+      ],
+      "island": 2,
+      "islandPixels": 1540
+    },
+    {
+      "id": 100,
+      "code": "16.02",
+      "slug": "region-16-02",
+      "province": "16",
+      "regency": "02",
+      "name": "Kabupaten Ogan Komering Ilir",
+      "shortName": "Ogan Komering Ilir",
+      "type": "Regency",
+      "bbox": [
+        404.2,
+        449.36,
+        46.96,
+        55.41
+      ],
+      "island": 2,
+      "islandPixels": 6991
+    },
+    {
+      "id": 101,
+      "code": "16.03",
+      "slug": "region-16-03",
+      "province": "16",
+      "regency": "03",
+      "name": "Kabupaten Muara Enim",
+      "shortName": "Muara Enim",
+      "type": "Regency",
+      "bbox": [
+        365.33,
+        467.84,
+        40.21,
+        40.18
+      ],
+      "island": 2,
+      "islandPixels": 2765
+    },
+    {
+      "id": 102,
+      "code": "16.04",
+      "slug": "region-16-04",
+      "province": "16",
+      "regency": "04",
+      "name": "Kabupaten Lahat",
+      "shortName": "Lahat",
+      "type": "Regency",
+      "bbox": [
+        353.45,
+        481.82,
+        25.4,
+        22.98
+      ],
+      "island": 2,
+      "islandPixels": 1772
+    },
+    {
+      "id": 103,
+      "code": "16.05",
+      "slug": "region-16-05",
+      "province": "16",
+      "regency": "05",
+      "name": "Kabupaten Musi Rawas",
+      "shortName": "Musi Rawas",
+      "type": "Regency",
+      "bbox": [
+        340.72,
+        460.05,
+        34.46,
+        24.98
+      ],
+      "island": 2,
+      "islandPixels": 2507
+    },
+    {
+      "id": 104,
+      "code": "16.06",
+      "slug": "region-16-06",
+      "province": "16",
+      "regency": "06",
+      "name": "Kabupaten Musi Banyuasin",
+      "shortName": "Musi Banyuasin",
+      "type": "Regency",
+      "bbox": [
+        356.82,
+        429.4,
+        48.92,
+        45.8
+      ],
+      "island": 2,
+      "islandPixels": 5954
+    },
+    {
+      "id": 105,
+      "code": "16.07",
+      "slug": "region-16-07",
+      "province": "16",
+      "regency": "07",
+      "name": "Kabupaten Banyuasin",
+      "shortName": "Banyuasin",
+      "type": "Regency",
+      "bbox": [
+        386.7,
+        426.79,
+        45.27,
+        45.53
+      ],
+      "island": 2,
+      "islandPixels": 4930
+    },
+    {
+      "id": 106,
+      "code": "16.08",
+      "slug": "region-16-08",
+      "province": "16",
+      "regency": "08",
+      "name": "Kabupaten Ogan Komering Ulu Timur",
+      "shortName": "Ogan Komering Ulu Timur",
+      "type": "Regency",
+      "bbox": [
+        390.01,
+        485.54,
+        23,
+        30.37
+      ],
+      "island": 2,
+      "islandPixels": 1400
+    },
+    {
+      "id": 107,
+      "code": "16.09",
+      "slug": "region-16-09",
+      "province": "16",
+      "regency": "09",
+      "name": "Kabupaten Ogan Komering Ulu Selatan",
+      "shortName": "Ogan Komering Ulu Selatan",
+      "type": "Regency",
+      "bbox": [
+        367.99,
+        503.48,
+        28.45,
+        20.71
+      ],
+      "island": 2,
+      "islandPixels": 1788
+    },
+    {
+      "id": 108,
+      "code": "16.10",
+      "slug": "region-16-10",
+      "province": "16",
+      "regency": "10",
+      "name": "Kabupaten Ogan Ilir",
+      "shortName": "Ogan Ilir",
+      "type": "Regency",
+      "bbox": [
+        394.85,
+        468.38,
+        15.11,
+        22.69
+      ],
+      "island": 2,
+      "islandPixels": 944
+    },
+    {
+      "id": 109,
+      "code": "16.11",
+      "slug": "region-16-11",
+      "province": "16",
+      "regency": "11",
+      "name": "Kabupaten Empat Lawang",
+      "shortName": "Empat Lawang",
+      "type": "Regency",
+      "bbox": [
+        344.77,
+        479.54,
+        17.19,
+        17.95
+      ],
+      "island": 2,
+      "islandPixels": 909
+    },
+    {
+      "id": 110,
+      "code": "16.12",
+      "slug": "region-16-12",
+      "province": "16",
+      "regency": "12",
+      "name": "Kabupaten Penukal Abab Lematang Ilir",
+      "shortName": "Penukal Abab Lematang Ilir",
+      "type": "Regency",
+      "bbox": [
+        373.87,
+        467.42,
+        19.29,
+        12.14
+      ],
+      "island": 2,
+      "islandPixels": 756
+    },
+    {
+      "id": 111,
+      "code": "16.13",
+      "slug": "region-16-13",
+      "province": "16",
+      "regency": "13",
+      "name": "Kabupaten Musi Rawas Utara",
+      "shortName": "Musi Rawas Utara",
+      "type": "Regency",
+      "bbox": [
+        328.32,
+        447.11,
+        38.33,
+        23.48
+      ],
+      "island": 2,
+      "islandPixels": 2433
+    },
+    {
+      "id": 112,
+      "code": "16.71",
+      "slug": "region-16-71",
+      "province": "16",
+      "regency": "71",
+      "name": "Kota Palembang",
+      "shortName": "Palembang",
+      "type": "City",
+      "bbox": [
+        403.63,
+        463.38,
+        7.48,
+        6.64
+      ],
+      "island": 2,
+      "islandPixels": 144
+    },
+    {
+      "id": 113,
+      "code": "16.72",
+      "slug": "region-16-72",
+      "province": "16",
+      "regency": "72",
+      "name": "Kota Pagar Alam",
+      "shortName": "Pagar Alam",
+      "type": "City",
+      "bbox": [
+        359.54,
+        496.46,
+        8.7,
+        8.32
+      ],
+      "island": 2,
+      "islandPixels": 255
+    },
+    {
+      "id": 114,
+      "code": "16.73",
+      "slug": "region-16-73",
+      "province": "16",
+      "regency": "73",
+      "name": "Kota Lubuk Linggau",
+      "shortName": "Lubuk Linggau",
+      "type": "City",
+      "bbox": [
+        348.7,
+        471.21,
+        6.59,
+        7.3
+      ],
+      "island": 2,
+      "islandPixels": 148
+    },
+    {
+      "id": 115,
+      "code": "16.74",
+      "slug": "region-16-74",
+      "province": "16",
+      "regency": "74",
+      "name": "Kota Prabumulih",
+      "shortName": "Prabumulih",
+      "type": "City",
+      "bbox": [
+        389.24,
+        476.69,
+        6.69,
+        7.85
+      ],
+      "island": 2,
+      "islandPixels": 189
+    },
+    {
+      "id": 116,
+      "code": "17.01",
+      "slug": "region-17-01",
+      "province": "17",
+      "regency": "01",
+      "name": "Kabupaten Bengkulu Selatan",
+      "shortName": "Bengkulu Selatan",
+      "type": "Regency",
+      "bbox": [
+        349.96,
+        501.63,
+        14.56,
+        11.78
+      ],
+      "island": 2,
+      "islandPixels": 499
+    },
+    {
+      "id": 117,
+      "code": "17.02",
+      "slug": "region-17-02",
+      "province": "17",
+      "regency": "02",
+      "name": "Kabupaten Rejang Lebong",
+      "shortName": "Rejang Lebong",
+      "type": "Regency",
+      "bbox": [
+        337.35,
+        475.27,
+        18.8,
+        10.28
+      ],
+      "island": 2,
+      "islandPixels": 645
+    },
+    {
+      "id": 118,
+      "code": "17.03",
+      "slug": "region-17-03",
+      "province": "17",
+      "regency": "03",
+      "name": "Kabupaten Bengkulu Utara",
+      "shortName": "Bengkulu Utara",
+      "type": "Regency",
+      "bbox": [
+        297.83,
+        459.33,
+        40.92,
+        82.29
+      ],
+      "island": 2,
+      "islandPixels": 1668
+    },
+    {
+      "id": 119,
+      "code": "17.04",
+      "slug": "region-17-04",
+      "province": "17",
+      "regency": "04",
+      "name": "Kabupaten Kaur",
+      "shortName": "Kaur",
+      "type": "Regency",
+      "bbox": [
+        358.09,
+        504.48,
+        21.26,
+        19.71
+      ],
+      "island": 2,
+      "islandPixels": 1073
+    },
+    {
+      "id": 120,
+      "code": "17.05",
+      "slug": "region-17-05",
+      "province": "17",
+      "regency": "05",
+      "name": "Kabupaten Seluma",
+      "shortName": "Seluma",
+      "type": "Regency",
+      "bbox": [
+        335.32,
+        491.05,
+        20.76,
+        16.31
+      ],
+      "island": 2,
+      "islandPixels": 993
+    },
+    {
+      "id": 121,
+      "code": "17.06",
+      "slug": "region-17-06",
+      "province": "17",
+      "regency": "06",
+      "name": "Kabupaten Mukomuko",
+      "shortName": "Mukomuko",
+      "type": "Regency",
+      "bbox": [
+        297.55,
+        446.33,
+        24.93,
+        24.81
+      ],
+      "island": 2,
+      "islandPixels": 1696
+    },
+    {
+      "id": 122,
+      "code": "17.07",
+      "slug": "region-17-07",
+      "province": "17",
+      "regency": "07",
+      "name": "Kabupaten Lebong",
+      "shortName": "Lebong",
+      "type": "Regency",
+      "bbox": [
+        324.05,
+        459.13,
+        17.19,
+        19.55
+      ],
+      "island": 2,
+      "islandPixels": 678
+    },
+    {
+      "id": 123,
+      "code": "17.08",
+      "slug": "region-17-08",
+      "province": "17",
+      "regency": "08",
+      "name": "Kabupaten Kepahiang",
+      "shortName": "Kepahiang",
+      "type": "Regency",
+      "bbox": [
+        339.24,
+        481.95,
+        11.21,
+        9.1
+      ],
+      "island": 2,
+      "islandPixels": 305
+    },
+    {
+      "id": 124,
+      "code": "17.09",
+      "slug": "region-17-09",
+      "province": "17",
+      "regency": "09",
+      "name": "Kabupaten Bengkulu Tengah",
+      "shortName": "Bengkulu Tengah",
+      "type": "Regency",
+      "bbox": [
+        332.32,
+        481.41,
+        12.45,
+        11.67
+      ],
+      "island": 2,
+      "islandPixels": 459
+    },
+    {
+      "id": 125,
+      "code": "17.71",
+      "slug": "region-17-71",
+      "province": "17",
+      "regency": "71",
+      "name": "Kota Bengkulu",
+      "shortName": "Bengkulu",
+      "type": "City",
+      "bbox": [
+        331.73,
+        489.18,
+        5.68,
+        7.18
+      ],
+      "island": 2,
+      "islandPixels": 63
+    },
+    {
+      "id": 126,
+      "code": "18.01",
+      "slug": "region-18-01",
+      "province": "18",
+      "regency": "01",
+      "name": "Kabupaten Lampung Selatan",
+      "shortName": "Lampung Selatan",
+      "type": "Regency",
+      "bbox": [
+        418.49,
+        531.6,
+        21.39,
+        29.34
+      ],
+      "island": 2,
+      "islandPixels": 891
+    },
+    {
+      "id": 127,
+      "code": "18.02",
+      "slug": "region-18-02",
+      "province": "18",
+      "regency": "02",
+      "name": "Kabupaten Lampung Tengah",
+      "shortName": "Lampung Tengah",
+      "type": "Regency",
+      "bbox": [
+        401.72,
+        511.1,
+        37.63,
+        23.21
+      ],
+      "island": 2,
+      "islandPixels": 1866
+    },
+    {
+      "id": 128,
+      "code": "18.03",
+      "slug": "region-18-03",
+      "province": "18",
+      "regency": "03",
+      "name": "Kabupaten Lampung Utara",
+      "shortName": "Lampung Utara",
+      "type": "Regency",
+      "bbox": [
+        400.13,
+        511.78,
+        18.71,
+        17.3
+      ],
+      "island": 2,
+      "islandPixels": 1096
+    },
+    {
+      "id": 129,
+      "code": "18.04",
+      "slug": "region-18-04",
+      "province": "18",
+      "regency": "04",
+      "name": "Kabupaten Lampung Barat",
+      "shortName": "Lampung Barat",
+      "type": "Regency",
+      "bbox": [
+        380.05,
+        522.17,
+        22.94,
+        14.73
+      ],
+      "island": 2,
+      "islandPixels": 866
+    },
+    {
+      "id": 130,
+      "code": "18.05",
+      "slug": "region-18-05",
+      "province": "18",
+      "regency": "05",
+      "name": "Kabupaten Tulang Bawang",
+      "shortName": "Tulang Bawang",
+      "type": "Regency",
+      "bbox": [
+        419.7,
+        500.16,
+        22.43,
+        16.96
+      ],
+      "island": 2,
+      "islandPixels": 1271
+    },
+    {
+      "id": 131,
+      "code": "18.06",
+      "slug": "region-18-06",
+      "province": "18",
+      "regency": "06",
+      "name": "Kabupaten Tanggamus",
+      "shortName": "Tanggamus",
+      "type": "Regency",
+      "bbox": [
+        394.85,
+        529.12,
+        26.29,
+        24.96
+      ],
+      "island": 2,
+      "islandPixels": 1196
+    },
+    {
+      "id": 132,
+      "code": "18.07",
+      "slug": "region-18-07",
+      "province": "18",
+      "regency": "07",
+      "name": "Kabupaten Lampung Timur",
+      "shortName": "Lampung Timur",
+      "type": "Regency",
+      "bbox": [
+        423.33,
+        515.18,
+        29.63,
+        29.59
+      ],
+      "island": 2,
+      "islandPixels": 1577
+    },
+    {
+      "id": 133,
+      "code": "18.08",
+      "slug": "region-18-08",
+      "province": "18",
+      "regency": "08",
+      "name": "Kabupaten Way Kanan",
+      "shortName": "Way Kanan",
+      "type": "Regency",
+      "bbox": [
+        394.03,
+        502.48,
+        23.13,
+        22.31
+      ],
+      "island": 2,
+      "islandPixels": 1444
+    },
+    {
+      "id": 134,
+      "code": "18.09",
+      "slug": "region-18-09",
+      "province": "18",
+      "regency": "09",
+      "name": "Kabupaten Pesawaran",
+      "shortName": "Pesawaran",
+      "type": "Regency",
+      "bbox": [
+        413.15,
+        529.88,
+        13.62,
+        21.52
+      ],
+      "island": 2,
+      "islandPixels": 504
+    },
+    {
+      "id": 135,
+      "code": "18.10",
+      "slug": "region-18-10",
+      "province": "18",
+      "regency": "10",
+      "name": "Kabupaten Pringsewu",
+      "shortName": "Pringsewu",
+      "type": "Regency",
+      "bbox": [
+        408.34,
+        531.07,
+        9.63,
+        12.39
+      ],
+      "island": 2,
+      "islandPixels": 253
+    },
+    {
+      "id": 136,
+      "code": "18.11",
+      "slug": "region-18-11",
+      "province": "18",
+      "regency": "11",
+      "name": "Kabupaten Mesuji",
+      "shortName": "Mesuji",
+      "type": "Regency",
+      "bbox": [
+        416.56,
+        488.73,
+        21,
+        14.86
+      ],
+      "island": 2,
+      "islandPixels": 905
+    },
+    {
+      "id": 137,
+      "code": "18.12",
+      "slug": "region-18-12",
+      "province": "18",
+      "regency": "12",
+      "name": "Kabupaten Tulang Bawang Barat",
+      "shortName": "Tulang Bawang Barat",
+      "type": "Regency",
+      "bbox": [
+        412.91,
+        500.98,
+        9.72,
+        17.36
+      ],
+      "island": 2,
+      "islandPixels": 513
+    },
+    {
+      "id": 138,
+      "code": "18.13",
+      "slug": "region-18-13",
+      "province": "18",
+      "regency": "13",
+      "name": "Kabupaten Pesisir Barat",
+      "shortName": "Pesisir Barat",
+      "type": "Regency",
+      "bbox": [
+        373.45,
+        519.9,
+        31.74,
+        34.39
+      ],
+      "island": 2,
+      "islandPixels": 1214
+    },
+    {
+      "id": 139,
+      "code": "18.71",
+      "slug": "region-18-71",
+      "province": "18",
+      "regency": "71",
+      "name": "Kota Bandar Lampung",
+      "shortName": "Bandar Lampung",
+      "type": "City",
+      "bbox": [
+        420.37,
+        536.08,
+        5.09,
+        5.66
+      ],
+      "island": 2,
+      "islandPixels": 73
+    },
+    {
+      "id": 140,
+      "code": "18.72",
+      "slug": "region-18-72",
+      "province": "18",
+      "regency": "72",
+      "name": "Kota Metro",
+      "shortName": "Metro",
+      "type": "City",
+      "bbox": [
+        422.84,
+        528.04,
+        2.86,
+        3.67
+      ],
+      "island": 2,
+      "islandPixels": 32
+    },
+    {
+      "id": 141,
+      "code": "19.01",
+      "slug": "region-19-01",
+      "province": "19",
+      "regency": "01",
+      "name": "Kabupaten Bangka",
+      "shortName": "Bangka",
+      "type": "Regency",
+      "bbox": [
+        435.42,
+        422.84,
+        14.76,
+        25.26
+      ],
+      "island": 12,
+      "islandPixels": 1236
+    },
+    {
+      "id": 142,
+      "code": "19.02",
+      "slug": "region-19-02",
+      "province": "19",
+      "regency": "02",
+      "name": "Kabupaten Belitung",
+      "shortName": "Belitung",
+      "type": "Regency",
+      "bbox": [
+        477.35,
+        453.31,
+        25.91,
+        24.46
+      ],
+      "island": 16,
+      "islandPixels": 840
+    },
+    {
+      "id": 143,
+      "code": "19.03",
+      "slug": "region-19-03",
+      "province": "19",
+      "regency": "03",
+      "name": "Kabupaten Bangka Selatan",
+      "shortName": "Bangka Selatan",
+      "type": "Regency",
+      "bbox": [
+        440.91,
+        450.81,
+        36.09,
+        20.54
+      ],
+      "island": 12,
+      "islandPixels": 1357
+    },
+    {
+      "id": 144,
+      "code": "19.04",
+      "slug": "region-19-04",
+      "province": "19",
+      "regency": "04",
+      "name": "Kabupaten Bangka Tengah",
+      "shortName": "Bangka Tengah",
+      "type": "Regency",
+      "bbox": [
+        437.15,
+        442.07,
+        39.58,
+        17.03
+      ],
+      "island": 12,
+      "islandPixels": 918
+    },
+    {
+      "id": 145,
+      "code": "19.05",
+      "slug": "region-19-05",
+      "province": "19",
+      "regency": "05",
+      "name": "Kabupaten Bangka Barat",
+      "shortName": "Bangka Barat",
+      "type": "Regency",
+      "bbox": [
+        418.3,
+        423.52,
+        20.76,
+        18.86
+      ],
+      "island": 12,
+      "islandPixels": 1172
+    },
+    {
+      "id": 146,
+      "code": "19.06",
+      "slug": "region-19-06",
+      "province": "19",
+      "regency": "06",
+      "name": "Kabupaten Belitung Timur",
+      "shortName": "Belitung Timur",
+      "type": "Regency",
+      "bbox": [
+        496.31,
+        452.34,
+        32.48,
+        38.72
+      ],
+      "island": 16,
+      "islandPixels": 1042
+    },
+    {
+      "id": 147,
+      "code": "19.71",
+      "slug": "region-19-71",
+      "province": "19",
+      "regency": "71",
+      "name": "Kota Pangkal Pinang",
+      "shortName": "Pangkal Pinang",
+      "type": "City",
+      "bbox": [
+        445.8,
+        439.5,
+        4.22,
+        3.05
+      ],
+      "island": 12,
+      "islandPixels": 45
+    },
+    {
+      "id": 148,
+      "code": "21.02",
+      "slug": "region-21-02",
+      "province": "21",
+      "regency": "02",
+      "name": "Kabupaten Karimun",
+      "shortName": "Karimun",
+      "type": "Regency",
+      "bbox": [
+        364.26,
+        343.51,
+        20.71,
+        21.25
+      ],
+      "island": 88,
+      "islandPixels": 129
+    },
+    {
+      "id": 149,
+      "code": "21.01",
+      "slug": "region-21-01",
+      "province": "21",
+      "regency": "01",
+      "name": "Kabupaten Bintan",
+      "shortName": "Bintan",
+      "type": "Regency",
+      "bbox": [
+        391.86,
+        331.89,
+        113.2,
+        43.89
+      ],
+      "island": 47,
+      "islandPixels": 419
+    },
+    {
+      "id": 150,
+      "code": "21.03",
+      "slug": "region-21-03",
+      "province": "21",
+      "regency": "03",
+      "name": "Kabupaten Natuna",
+      "shortName": "Natuna",
+      "type": "Regency",
+      "bbox": [
+        487.07,
+        237.04,
+        51.15,
+        85.55
+      ],
+      "island": 40,
+      "islandPixels": 668
+    },
+    {
+      "id": 151,
+      "code": "21.04",
+      "slug": "region-21-04",
+      "province": "21",
+      "regency": "04",
+      "name": "Kabupaten Lingga",
+      "shortName": "Lingga",
+      "type": "Regency",
+      "bbox": [
+        386.37,
+        363.65,
+        51.27,
+        52.74
+      ],
+      "island": 55,
+      "islandPixels": 349
+    },
+    {
+      "id": 152,
+      "code": "21.05",
+      "slug": "region-21-05",
+      "province": "21",
+      "regency": "05",
+      "name": "Kabupaten Kepulauan Anambas",
+      "shortName": "Kepulauan Anambas",
+      "type": "Regency",
+      "bbox": [
+        426.31,
+        276.78,
+        33.13,
+        33.99
+      ],
+      "island": 107,
+      "islandPixels": 83
+    },
+    {
+      "id": 153,
+      "code": "21.71",
+      "slug": "region-21-71",
+      "province": "21",
+      "regency": "71",
+      "name": "Kota Batam",
+      "shortName": "Batam",
+      "type": "City",
+      "bbox": [
+        375.25,
+        343.08,
+        21.25,
+        21.96
+      ],
+      "island": 76,
+      "islandPixels": 174
+    },
+    {
+      "id": 154,
+      "code": "21.72",
+      "slug": "region-21-72",
+      "province": "21",
+      "regency": "72",
+      "name": "Kota Tanjung Pinang",
+      "shortName": "Tanjung Pinang",
+      "type": "City",
+      "bbox": [
+        395.48,
+        349.44,
+        6.37,
+        4.5
+      ],
+      "island": 47,
+      "islandPixels": 56
+    },
+    {
+      "id": 155,
+      "code": "31.01",
+      "slug": "region-31-01",
+      "province": "31",
+      "regency": "01",
+      "name": "Kabupaten Administrasi Kepulauan Seribu",
+      "shortName": "Kepulauan Seribu",
+      "type": "Regency",
+      "bbox": [
+        456.19,
+        532.42,
+        13.51,
+        24.74
+      ],
+      "island": 3413,
+      "islandPixels": 1
+    },
+    {
+      "id": 156,
+      "code": "31.71",
+      "slug": "region-31-71",
+      "province": "31",
+      "regency": "71",
+      "name": "Kota Administrasi Jakarta Pusat",
+      "shortName": "Jakarta Pusat",
+      "type": "City",
+      "bbox": [
+        468.05,
+        559.97,
+        2.64,
+        2.78
+      ],
+      "island": 5,
+      "islandPixels": 17
+    },
+    {
+      "id": 157,
+      "code": "31.72",
+      "slug": "region-31-72",
+      "province": "31",
+      "regency": "72",
+      "name": "Kota Administrasi Jakarta Utara",
+      "shortName": "Jakarta Utara",
+      "type": "City",
+      "bbox": [
+        465.64,
+        558.17,
+        7.74,
+        3.21
+      ],
+      "island": 5,
+      "islandPixels": 59
+    },
+    {
+      "id": 158,
+      "code": "31.73",
+      "slug": "region-31-73",
+      "province": "31",
+      "regency": "73",
+      "name": "Kota Administrasi Jakarta Barat",
+      "shortName": "Jakarta Barat",
+      "type": "City",
+      "bbox": [
+        464.91,
+        558.8,
+        4.21,
+        3.89
+      ],
+      "island": 5,
+      "islandPixels": 52
+    },
+    {
+      "id": 159,
+      "code": "31.74",
+      "slug": "region-31-74",
+      "province": "31",
+      "regency": "74",
+      "name": "Kota Administrasi Jakarta Selatan",
+      "shortName": "Jakarta Selatan",
+      "type": "City",
+      "bbox": [
+        466.44,
+        561.97,
+        3.82,
+        4.78
+      ],
+      "island": 5,
+      "islandPixels": 63
+    },
+    {
+      "id": 160,
+      "code": "31.75",
+      "slug": "region-31-75",
+      "province": "31",
+      "regency": "75",
+      "name": "Kota Administrasi Jakarta Timur",
+      "shortName": "Jakarta Timur",
+      "type": "City",
+      "bbox": [
+        469.42,
+        560.45,
+        3.99,
+        6.53
+      ],
+      "island": 5,
+      "islandPixels": 76
+    },
+    {
+      "id": 161,
+      "code": "32.01",
+      "slug": "region-32-01",
+      "province": "32",
+      "regency": "01",
+      "name": "Kabupaten Bogor",
+      "shortName": "Bogor",
+      "type": "Regency",
+      "bbox": [
+        456.5,
+        564.91,
+        24.42,
+        14.36
+      ],
+      "island": 5,
+      "islandPixels": 1234
+    },
+    {
+      "id": 162,
+      "code": "32.02",
+      "slug": "region-32-02",
+      "province": "32",
+      "regency": "02",
+      "name": "Kabupaten Sukabumi",
+      "shortName": "Sukabumi",
+      "type": "Regency",
+      "bbox": [
+        455.6,
+        577.11,
+        20.48,
+        21.31
+      ],
+      "island": 5,
+      "islandPixels": 1712
+    },
+    {
+      "id": 163,
+      "code": "32.03",
+      "slug": "region-32-03",
+      "province": "32",
+      "regency": "03",
+      "name": "Kabupaten Cianjur",
+      "shortName": "Cianjur",
+      "type": "Regency",
+      "bbox": [
+        467.58,
+        573.77,
+        20.95,
+        26.68
+      ],
+      "island": 5,
+      "islandPixels": 1497
+    },
+    {
+      "id": 164,
+      "code": "32.04",
+      "slug": "region-32-04",
+      "province": "32",
+      "regency": "04",
+      "name": "Kabupaten Bandung",
+      "shortName": "Bandung",
+      "type": "Regency",
+      "bbox": [
+        481.62,
+        579.99,
+        20.31,
+        14.68
+      ],
+      "island": 5,
+      "islandPixels": 713
+    },
+    {
+      "id": 165,
+      "code": "32.05",
+      "slug": "region-32-05",
+      "province": "32",
+      "regency": "05",
+      "name": "Kabupaten Garut",
+      "shortName": "Garut",
+      "type": "Regency",
+      "bbox": [
+        486.62,
+        583.92,
+        21.16,
+        23.48
+      ],
+      "island": 5,
+      "islandPixels": 1288
+    },
+    {
+      "id": 166,
+      "code": "32.06",
+      "slug": "region-32-06",
+      "province": "32",
+      "regency": "06",
+      "name": "Kabupaten Tasikmalaya",
+      "shortName": "Tasikmalaya",
+      "type": "Regency",
+      "bbox": [
+        500.93,
+        586.62,
+        15.9,
+        23.14
+      ],
+      "island": 5,
+      "islandPixels": 1108
+    },
+    {
+      "id": 167,
+      "code": "32.07",
+      "slug": "region-32-07",
+      "province": "32",
+      "regency": "07",
+      "name": "Kabupaten Ciamis",
+      "shortName": "Ciamis",
+      "type": "Regency",
+      "bbox": [
+        508.68,
+        587.04,
+        16.44,
+        15.45
+      ],
+      "island": 5,
+      "islandPixels": 662
+    },
+    {
+      "id": 168,
+      "code": "32.08",
+      "slug": "region-32-08",
+      "province": "32",
+      "regency": "08",
+      "name": "Kabupaten Kuningan",
+      "shortName": "Kuningan",
+      "type": "Regency",
+      "bbox": [
+        515.06,
+        579.07,
+        12.19,
+        12.19
+      ],
+      "island": 5,
+      "islandPixels": 485
+    },
+    {
+      "id": 169,
+      "code": "32.09",
+      "slug": "region-32-09",
+      "province": "32",
+      "regency": "09",
+      "name": "Kabupaten Cirebon",
+      "shortName": "Cirebon",
+      "type": "Regency",
+      "bbox": [
+        513.31,
+        571.22,
+        15.55,
+        14.48
+      ],
+      "island": 5,
+      "islandPixels": 446
+    },
+    {
+      "id": 170,
+      "code": "32.10",
+      "slug": "region-32-10",
+      "province": "32",
+      "regency": "10",
+      "name": "Kabupaten Majalengka",
+      "shortName": "Majalengka",
+      "type": "Regency",
+      "bbox": [
+        505,
+        571.95,
+        10.8,
+        15.74
+      ],
+      "island": 5,
+      "islandPixels": 550
+    },
+    {
+      "id": 171,
+      "code": "32.11",
+      "slug": "region-32-11",
+      "province": "32",
+      "regency": "11",
+      "name": "Kabupaten Sumedang",
+      "shortName": "Sumedang",
+      "type": "Regency",
+      "bbox": [
+        496.1,
+        573.08,
+        14.15,
+        13.64
+      ],
+      "island": 5,
+      "islandPixels": 646
+    },
+    {
+      "id": 172,
+      "code": "32.12",
+      "slug": "region-32-12",
+      "province": "32",
+      "regency": "12",
+      "name": "Kabupaten Indramayu",
+      "shortName": "Indramayu",
+      "type": "Regency",
+      "bbox": [
+        499.34,
+        550.26,
+        20.43,
+        25.33
+      ],
+      "island": 5,
+      "islandPixels": 854
+    },
+    {
+      "id": 173,
+      "code": "32.13",
+      "slug": "region-32-13",
+      "province": "32",
+      "regency": "13",
+      "name": "Kabupaten Subang",
+      "shortName": "Subang",
+      "type": "Regency",
+      "bbox": [
+        489.74,
+        561.37,
+        11.8,
+        18.65
+      ],
+      "island": 5,
+      "islandPixels": 888
+    },
+    {
+      "id": 174,
+      "code": "32.14",
+      "slug": "region-32-14",
+      "province": "32",
+      "regency": "14",
+      "name": "Kabupaten Purwakarta",
+      "shortName": "Purwakarta",
+      "type": "Regency",
+      "bbox": [
+        480.71,
+        568.03,
+        11.2,
+        10.82
+      ],
+      "island": 5,
+      "islandPixels": 411
+    },
+    {
+      "id": 175,
+      "code": "32.15",
+      "slug": "region-32-15",
+      "province": "32",
+      "regency": "15",
+      "name": "Kabupaten Karawang",
+      "shortName": "Karawang",
+      "type": "Regency",
+      "bbox": [
+        476.69,
+        554.2,
+        16.54,
+        19.23
+      ],
+      "island": 5,
+      "islandPixels": 785
+    },
+    {
+      "id": 176,
+      "code": "32.16",
+      "slug": "region-32-16",
+      "province": "32",
+      "regency": "16",
+      "name": "Kabupaten Bekasi",
+      "shortName": "Bekasi",
+      "type": "Regency",
+      "bbox": [
+        473.3,
+        553.66,
+        9.66,
+        16.66
+      ],
+      "island": 5,
+      "islandPixels": 517
+    },
+    {
+      "id": 177,
+      "code": "32.17",
+      "slug": "region-32-17",
+      "province": "32",
+      "regency": "17",
+      "name": "Kabupaten Bandung Barat",
+      "shortName": "Bandung Barat",
+      "type": "Regency",
+      "bbox": [
+        479.58,
+        576.32,
+        16.67,
+        12.37
+      ],
+      "island": 5,
+      "islandPixels": 530
+    },
+    {
+      "id": 178,
+      "code": "32.18",
+      "slug": "region-32-18",
+      "province": "32",
+      "regency": "18",
+      "name": "Kabupaten Pangandaran",
+      "shortName": "Pangandaran",
+      "type": "Regency",
+      "bbox": [
+        513,
+        599.13,
+        14.42,
+        10.64
+      ],
+      "island": 5,
+      "islandPixels": 460
+    },
+    {
+      "id": 179,
+      "code": "32.71",
+      "slug": "region-32-71",
+      "province": "32",
+      "regency": "71",
+      "name": "Kota Bogor",
+      "shortName": "Bogor",
+      "type": "City",
+      "bbox": [
+        466.36,
+        571.18,
+        3.36,
+        4.93
+      ],
+      "island": 5,
+      "islandPixels": 43
+    },
+    {
+      "id": 180,
+      "code": "32.72",
+      "slug": "region-32-72",
+      "province": "32",
+      "regency": "72",
+      "name": "Kota Sukabumi",
+      "shortName": "Sukabumi",
+      "type": "City",
+      "bbox": [
+        470.41,
+        582.34,
+        2.61,
+        2.55
+      ],
+      "island": 5,
+      "islandPixels": 21
+    },
+    {
+      "id": 181,
+      "code": "32.73",
+      "slug": "region-32-73",
+      "province": "32",
+      "regency": "73",
+      "name": "Kota Bandung",
+      "shortName": "Bandung",
+      "type": "City",
+      "bbox": [
+        490.32,
+        580.7,
+        5.73,
+        3.92
+      ],
+      "island": 5,
+      "islandPixels": 69
+    },
+    {
+      "id": 182,
+      "code": "32.74",
+      "slug": "region-32-74",
+      "province": "32",
+      "regency": "74",
+      "name": "Kota Cirebon",
+      "shortName": "Cirebon",
+      "type": "City",
+      "bbox": [
+        519.08,
+        576.39,
+        2.14,
+        3.11
+      ],
+      "island": 5,
+      "islandPixels": 17
+    },
+    {
+      "id": 183,
+      "code": "32.75",
+      "slug": "region-32-75",
+      "province": "32",
+      "regency": "75",
+      "name": "Kota Bekasi",
+      "shortName": "Bekasi",
+      "type": "City",
+      "bbox": [
+        471.18,
+        561.07,
+        4.27,
+        6.68
+      ],
+      "island": 5,
+      "islandPixels": 89
+    },
+    {
+      "id": 184,
+      "code": "32.76",
+      "slug": "region-32-76",
+      "province": "32",
+      "regency": "76",
+      "name": "Kota Depok",
+      "shortName": "Depok",
+      "type": "City",
+      "bbox": [
+        465.83,
+        565.27,
+        5.96,
+        4.34
+      ],
+      "island": 5,
+      "islandPixels": 77
+    },
+    {
+      "id": 185,
+      "code": "32.77",
+      "slug": "region-32-77",
+      "province": "32",
+      "regency": "77",
+      "name": "Kota Cimahi",
+      "shortName": "Cimahi",
+      "type": "City",
+      "bbox": [
+        489.28,
+        580.42,
+        1.94,
+        3.11
+      ],
+      "island": 5,
+      "islandPixels": 15
+    },
+    {
+      "id": 186,
+      "code": "32.78",
+      "slug": "region-32-78",
+      "province": "32",
+      "regency": "78",
+      "name": "Kota Tasikmalaya",
+      "shortName": "Tasikmalaya",
+      "type": "City",
+      "bbox": [
+        508.15,
+        593.47,
+        4.74,
+        5.37
+      ],
+      "island": 5,
+      "islandPixels": 77
+    },
+    {
+      "id": 187,
+      "code": "32.79",
+      "slug": "region-32-79",
+      "province": "32",
+      "regency": "79",
+      "name": "Kota Banjar",
+      "shortName": "Banjar",
+      "type": "City",
+      "bbox": [
+        517.62,
+        595.33,
+        5.77,
+        3.31
+      ],
+      "island": 5,
+      "islandPixels": 51
+    },
+    {
+      "id": 188,
+      "code": "33.01",
+      "slug": "region-33-01",
+      "province": "33",
+      "regency": "01",
+      "name": "Kabupaten Cilacap",
+      "shortName": "Cilacap",
+      "type": "Regency",
+      "bbox": [
+        520.18,
+        589.62,
+        24.76,
+        19.07
+      ],
+      "island": 5,
+      "islandPixels": 905
+    },
+    {
+      "id": 189,
+      "code": "33.02",
+      "slug": "region-33-02",
+      "province": "33",
+      "regency": "02",
+      "name": "Kabupaten Banyumas",
+      "shortName": "Banyumas",
+      "type": "Regency",
+      "bbox": [
+        530.03,
+        592.79,
+        16.46,
+        12.39
+      ],
+      "island": 5,
+      "islandPixels": 570
+    },
+    {
+      "id": 190,
+      "code": "33.03",
+      "slug": "region-33-03",
+      "province": "33",
+      "regency": "03",
+      "name": "Kabupaten Purbalingga",
+      "shortName": "Purbalingga",
+      "type": "Regency",
+      "bbox": [
+        539.91,
+        590.34,
+        10.67,
+        9.75
+      ],
+      "island": 5,
+      "islandPixels": 333
+    },
+    {
+      "id": 191,
+      "code": "33.04",
+      "slug": "region-33-04",
+      "province": "33",
+      "regency": "04",
+      "name": "Kabupaten Banjarnegara",
+      "shortName": "Banjarnegara",
+      "type": "Regency",
+      "bbox": [
+        543.99,
+        590.57,
+        16.43,
+        10.92
+      ],
+      "island": 5,
+      "islandPixels": 474
+    },
+    {
+      "id": 192,
+      "code": "33.05",
+      "slug": "region-33-05",
+      "province": "33",
+      "regency": "05",
+      "name": "Kabupaten Kebumen",
+      "shortName": "Kebumen",
+      "type": "Regency",
+      "bbox": [
+        544.5,
+        598.69,
+        13.6,
+        11.39
+      ],
+      "island": 5,
+      "islandPixels": 552
+    },
+    {
+      "id": 193,
+      "code": "33.06",
+      "slug": "region-33-06",
+      "province": "33",
+      "regency": "06",
+      "name": "Kabupaten Purworejo",
+      "shortName": "Purworejo",
+      "type": "Regency",
+      "bbox": [
+        556.88,
+        600.81,
+        10.16,
+        11.18
+      ],
+      "island": 5,
+      "islandPixels": 445
+    },
+    {
+      "id": 194,
+      "code": "33.07",
+      "slug": "region-33-07",
+      "province": "33",
+      "regency": "07",
+      "name": "Kabupaten Wonosobo",
+      "shortName": "Wonosobo",
+      "type": "Regency",
+      "bbox": [
+        554.89,
+        591.04,
+        10.15,
+        12.56
+      ],
+      "island": 5,
+      "islandPixels": 411
+    },
+    {
+      "id": 195,
+      "code": "33.08",
+      "slug": "region-33-08",
+      "province": "33",
+      "regency": "08",
+      "name": "Kabupaten Magelang",
+      "shortName": "Magelang",
+      "type": "Regency",
+      "bbox": [
+        564.14,
+        595.06,
+        11.87,
+        11.32
+      ],
+      "island": 5,
+      "islandPixels": 466
+    },
+    {
+      "id": 196,
+      "code": "33.09",
+      "slug": "region-33-09",
+      "province": "33",
+      "regency": "09",
+      "name": "Kabupaten Boyolali",
+      "shortName": "Boyolali",
+      "type": "Regency",
+      "bbox": [
+        574,
+        589.63,
+        14.23,
+        14.44
+      ],
+      "island": 5,
+      "islandPixels": 455
+    },
+    {
+      "id": 197,
+      "code": "33.10",
+      "slug": "region-33-10",
+      "province": "33",
+      "regency": "10",
+      "name": "Kabupaten Klaten",
+      "shortName": "Klaten",
+      "type": "Regency",
+      "bbox": [
+        576.01,
+        601.44,
+        10.47,
+        7.96
+      ],
+      "island": 5,
+      "islandPixels": 286
+    },
+    {
+      "id": 198,
+      "code": "33.11",
+      "slug": "region-33-11",
+      "province": "33",
+      "regency": "11",
+      "name": "Kabupaten Sukoharjo",
+      "shortName": "Sukoharjo",
+      "type": "Regency",
+      "bbox": [
+        583.62,
+        601.41,
+        7.61,
+        8.5
+      ],
+      "island": 5,
+      "islandPixels": 205
+    },
+    {
+      "id": 199,
+      "code": "33.12",
+      "slug": "region-33-12",
+      "province": "33",
+      "regency": "12",
+      "name": "Kabupaten Wonogiri",
+      "shortName": "Wonogiri",
+      "type": "Regency",
+      "bbox": [
+        585.18,
+        606.47,
+        16.52,
+        14.85
+      ],
+      "island": 5,
+      "islandPixels": 791
+    },
+    {
+      "id": 200,
+      "code": "33.13",
+      "slug": "region-33-13",
+      "province": "33",
+      "regency": "13",
+      "name": "Kabupaten Karanganyar",
+      "shortName": "Karanganyar",
+      "type": "Regency",
+      "bbox": [
+        583.79,
+        599,
+        14.43,
+        9.64
+      ],
+      "island": 5,
+      "islandPixels": 329
+    },
+    {
+      "id": 201,
+      "code": "33.14",
+      "slug": "region-33-14",
+      "province": "33",
+      "regency": "14",
+      "name": "Kabupaten Sragen",
+      "shortName": "Sragen",
+      "type": "Regency",
+      "bbox": [
+        585.58,
+        592.83,
+        11.41,
+        8.57
+      ],
+      "island": 5,
+      "islandPixels": 408
+    },
+    {
+      "id": 202,
+      "code": "33.15",
+      "slug": "region-33-15",
+      "province": "33",
+      "regency": "15",
+      "name": "Kabupaten Grobogan",
+      "shortName": "Grobogan",
+      "type": "Regency",
+      "bbox": [
+        578.73,
+        583.44,
+        21.04,
+        10.45
+      ],
+      "island": 5,
+      "islandPixels": 832
+    },
+    {
+      "id": 203,
+      "code": "33.16",
+      "slug": "region-33-16",
+      "province": "33",
+      "regency": "16",
+      "name": "Kabupaten Blora",
+      "shortName": "Blora",
+      "type": "Regency",
+      "bbox": [
+        595.3,
+        581.08,
+        15.72,
+        15.61
+      ],
+      "island": 5,
+      "islandPixels": 809
+    },
+    {
+      "id": 204,
+      "code": "33.17",
+      "slug": "region-33-17",
+      "province": "33",
+      "regency": "17",
+      "name": "Kabupaten Rembang",
+      "shortName": "Rembang",
+      "type": "Regency",
+      "bbox": [
+        599.31,
+        574.31,
+        13.53,
+        8.65
+      ],
+      "island": 5,
+      "islandPixels": 432
+    },
+    {
+      "id": 205,
+      "code": "33.18",
+      "slug": "region-33-18",
+      "province": "33",
+      "regency": "18",
+      "name": "Kabupaten Pati",
+      "shortName": "Pati",
+      "type": "Regency",
+      "bbox": [
+        586.57,
+        568.09,
+        13.83,
+        17.48
+      ],
+      "island": 5,
+      "islandPixels": 645
+    },
+    {
+      "id": 206,
+      "code": "33.19",
+      "slug": "region-33-19",
+      "province": "33",
+      "regency": "19",
+      "name": "Kabupaten Kudus",
+      "shortName": "Kudus",
+      "type": "Regency",
+      "bbox": [
+        585.26,
+        574.22,
+        6.46,
+        10.7
+      ],
+      "island": 5,
+      "islandPixels": 185
+    },
+    {
+      "id": 207,
+      "code": "33.20",
+      "slug": "region-33-20",
+      "province": "33",
+      "regency": "20",
+      "name": "Kabupaten Jepara",
+      "shortName": "Jepara",
+      "type": "Regency",
+      "bbox": [
+        567.67,
+        547.87,
+        24.05,
+        31.63
+      ],
+      "island": 5,
+      "islandPixels": 404
+    },
+    {
+      "id": 208,
+      "code": "33.21",
+      "slug": "region-33-21",
+      "province": "33",
+      "regency": "21",
+      "name": "Kabupaten Demak",
+      "shortName": "Demak",
+      "type": "Regency",
+      "bbox": [
+        576.55,
+        576.9,
+        10.94,
+        13
+      ],
+      "island": 5,
+      "islandPixels": 398
+    },
+    {
+      "id": 209,
+      "code": "33.22",
+      "slug": "region-33-22",
+      "province": "33",
+      "regency": "22",
+      "name": "Kabupaten Semarang",
+      "shortName": "Semarang",
+      "type": "Regency",
+      "bbox": [
+        570.2,
+        587.81,
+        12.2,
+        12.39
+      ],
+      "island": 5,
+      "islandPixels": 416
+    },
+    {
+      "id": 210,
+      "code": "33.23",
+      "slug": "region-33-23",
+      "province": "33",
+      "regency": "23",
+      "name": "Kabupaten Temanggung",
+      "shortName": "Temanggung",
+      "type": "Regency",
+      "bbox": [
+        560.95,
+        587.81,
+        11.74,
+        9.64
+      ],
+      "island": 5,
+      "islandPixels": 359
+    },
+    {
+      "id": 211,
+      "code": "33.24",
+      "slug": "region-33-24",
+      "province": "33",
+      "regency": "24",
+      "name": "Kabupaten Kendal",
+      "shortName": "Kendal",
+      "type": "Regency",
+      "bbox": [
+        560.57,
+        580.69,
+        13.11,
+        10.79
+      ],
+      "island": 5,
+      "islandPixels": 416
+    },
+    {
+      "id": 212,
+      "code": "33.25",
+      "slug": "region-33-25",
+      "province": "33",
+      "regency": "25",
+      "name": "Kabupaten Batang",
+      "shortName": "Batang",
+      "type": "Regency",
+      "bbox": [
+        553.2,
+        581.59,
+        11.23,
+        9.71
+      ],
+      "island": 5,
+      "islandPixels": 354
+    },
+    {
+      "id": 213,
+      "code": "33.26",
+      "slug": "region-33-26",
+      "province": "33",
+      "regency": "26",
+      "name": "Kabupaten Pekalongan",
+      "shortName": "Pekalongan",
+      "type": "Regency",
+      "bbox": [
+        547.59,
+        580.8,
+        9.33,
+        11.94
+      ],
+      "island": 5,
+      "islandPixels": 366
+    },
+    {
+      "id": 214,
+      "code": "33.27",
+      "slug": "region-33-27",
+      "province": "33",
+      "regency": "27",
+      "name": "Kabupaten Pemalang",
+      "shortName": "Pemalang",
+      "type": "Regency",
+      "bbox": [
+        538.83,
+        578.86,
+        12.08,
+        14.01
+      ],
+      "island": 5,
+      "islandPixels": 468
+    },
+    {
+      "id": 215,
+      "code": "33.28",
+      "slug": "region-33-28",
+      "province": "33",
+      "regency": "28",
+      "name": "Kabupaten Tegal",
+      "shortName": "Tegal",
+      "type": "Regency",
+      "bbox": [
+        531.86,
+        580.91,
+        12.08,
+        11.99
+      ],
+      "island": 5,
+      "islandPixels": 408
+    },
+    {
+      "id": 216,
+      "code": "33.29",
+      "slug": "region-33-29",
+      "province": "33",
+      "regency": "29",
+      "name": "Kabupaten Brebes",
+      "shortName": "Brebes",
+      "type": "Regency",
+      "bbox": [
+        524.23,
+        578.07,
+        14.89,
+        17.83
+      ],
+      "island": 5,
+      "islandPixels": 721
+    },
+    {
+      "id": 217,
+      "code": "33.71",
+      "slug": "region-33-71",
+      "province": "33",
+      "regency": "71",
+      "name": "Kota Magelang",
+      "shortName": "Magelang",
+      "type": "City",
+      "bbox": [
+        568.74,
+        598.33,
+        1.13,
+        2.14
+      ],
+      "island": 5,
+      "islandPixels": 6
+    },
+    {
+      "id": 218,
+      "code": "33.72",
+      "slug": "region-33-72",
+      "province": "33",
+      "regency": "72",
+      "name": "Kota Surakarta",
+      "shortName": "Surakarta",
+      "type": "City",
+      "bbox": [
+        585.58,
+        600.97,
+        2.95,
+        2.13
+      ],
+      "island": 5,
+      "islandPixels": 20
+    },
+    {
+      "id": 219,
+      "code": "33.73",
+      "slug": "region-33-73",
+      "province": "33",
+      "regency": "73",
+      "name": "Kota Salatiga",
+      "shortName": "Salatiga",
+      "type": "City",
+      "bbox": [
+        576.63,
+        593.97,
+        2.03,
+        3.08
+      ],
+      "island": 5,
+      "islandPixels": 22
+    },
+    {
+      "id": 220,
+      "code": "33.74",
+      "slug": "region-33-74",
+      "province": "33",
+      "regency": "74",
+      "name": "Kota Semarang",
+      "shortName": "Semarang",
+      "type": "City",
+      "bbox": [
+        570.83,
+        583.5,
+        7.07,
+        5.42
+      ],
+      "island": 5,
+      "islandPixels": 157
+    },
+    {
+      "id": 221,
+      "code": "33.75",
+      "slug": "region-33-75",
+      "province": "33",
+      "regency": "75",
+      "name": "Kota Pekalongan",
+      "shortName": "Pekalongan",
+      "type": "City",
+      "bbox": [
+        552.28,
+        581.28,
+        2.04,
+        2.37
+      ],
+      "island": 5,
+      "islandPixels": 19
+    },
+    {
+      "id": 222,
+      "code": "33.76",
+      "slug": "region-33-76",
+      "province": "33",
+      "regency": "76",
+      "name": "Kota Tegal",
+      "shortName": "Tegal",
+      "type": "City",
+      "bbox": [
+        535.52,
+        580.79,
+        2.56,
+        1.78
+      ],
+      "island": 5,
+      "islandPixels": 15
+    },
+    {
+      "id": 223,
+      "code": "34.01",
+      "slug": "region-34-01",
+      "province": "34",
+      "regency": "01",
+      "name": "Kabupaten Kulon Progo",
+      "shortName": "Kulon Progo",
+      "type": "Regency",
+      "bbox": [
+        562.96,
+        604.48,
+        7.98,
+        10.14
+      ],
+      "island": 5,
+      "islandPixels": 240
+    },
+    {
+      "id": 224,
+      "code": "34.02",
+      "slug": "region-34-02",
+      "province": "34",
+      "regency": "02",
+      "name": "Kabupaten Bantul",
+      "shortName": "Bantul",
+      "type": "Regency",
+      "bbox": [
+        569.11,
+        608.2,
+        9.15,
+        7.69
+      ],
+      "island": 5,
+      "islandPixels": 212
+    },
+    {
+      "id": 225,
+      "code": "34.03",
+      "slug": "region-34-03",
+      "province": "34",
+      "regency": "03",
+      "name": "Kabupaten Gunungkidul",
+      "shortName": "Gunungkidul",
+      "type": "Regency",
+      "bbox": [
+        572.63,
+        608.62,
+        15.01,
+        12.52
+      ],
+      "island": 5,
+      "islandPixels": 604
+    },
+    {
+      "id": 226,
+      "code": "34.04",
+      "slug": "region-34-04",
+      "province": "34",
+      "regency": "04",
+      "name": "Kabupaten Sleman",
+      "shortName": "Sleman",
+      "type": "Regency",
+      "bbox": [
+        569.23,
+        601.51,
+        9.77,
+        8.73
+      ],
+      "island": 5,
+      "islandPixels": 237
+    },
+    {
+      "id": 227,
+      "code": "34.71",
+      "slug": "region-34-71",
+      "province": "34",
+      "regency": "71",
+      "name": "Kota Yogyakarta",
+      "shortName": "Yogyakarta",
+      "type": "City",
+      "bbox": [
+        573.04,
+        608.18,
+        1.78,
+        2.16
+      ],
+      "island": 5,
+      "islandPixels": 13
+    },
+    {
+      "id": 228,
+      "code": "35.01",
+      "slug": "region-35-01",
+      "province": "35",
+      "regency": "01",
+      "name": "Kabupaten Pacitan",
+      "shortName": "Pacitan",
+      "type": "Regency",
+      "bbox": [
+        589.31,
+        612.57,
+        15.7,
+        10.9
+      ],
+      "island": 5,
+      "islandPixels": 593
+    },
+    {
+      "id": 229,
+      "code": "35.02",
+      "slug": "region-35-02",
+      "province": "35",
+      "regency": "02",
+      "name": "Kabupaten Ponorogo",
+      "shortName": "Ponorogo",
+      "type": "Regency",
+      "bbox": [
+        600.66,
+        608.17,
+        14.97,
+        12.08
+      ],
+      "island": 5,
+      "islandPixels": 580
+    },
+    {
+      "id": 230,
+      "code": "35.03",
+      "slug": "region-35-03",
+      "province": "35",
+      "regency": "03",
+      "name": "Kabupaten Trenggalek",
+      "shortName": "Trenggalek",
+      "type": "Regency",
+      "bbox": [
+        603.47,
+        611.49,
+        13.96,
+        15.59
+      ],
+      "island": 5,
+      "islandPixels": 516
+    },
+    {
+      "id": 231,
+      "code": "35.04",
+      "slug": "region-35-04",
+      "province": "35",
+      "regency": "04",
+      "name": "Kabupaten Tulungagung",
+      "shortName": "Tulungagung",
+      "type": "Regency",
+      "bbox": [
+        613.55,
+        610.14,
+        12.01,
+        14.15
+      ],
+      "island": 5,
+      "islandPixels": 470
+    },
+    {
+      "id": 232,
+      "code": "35.05",
+      "slug": "region-35-05",
+      "province": "35",
+      "regency": "05",
+      "name": "Kabupaten Blitar",
+      "shortName": "Blitar",
+      "type": "Regency",
+      "bbox": [
+        620.65,
+        612.89,
+        15.43,
+        12.58
+      ],
+      "island": 5,
+      "islandPixels": 721
+    },
+    {
+      "id": 233,
+      "code": "35.06",
+      "slug": "region-35-06",
+      "province": "35",
+      "regency": "06",
+      "name": "Kabupaten Kediri",
+      "shortName": "Kediri",
+      "type": "Regency",
+      "bbox": [
+        615.96,
+        603.04,
+        18.33,
+        12.39
+      ],
+      "island": 5,
+      "islandPixels": 626
+    },
+    {
+      "id": 234,
+      "code": "35.07",
+      "slug": "region-35-07",
+      "province": "35",
+      "regency": "07",
+      "name": "Kabupaten Malang",
+      "shortName": "Malang",
+      "type": "Regency",
+      "bbox": [
+        630.45,
+        608.02,
+        19.58,
+        20.8
+      ],
+      "island": 5,
+      "islandPixels": 1435
+    },
+    {
+      "id": 235,
+      "code": "35.08",
+      "slug": "region-35-08",
+      "province": "35",
+      "regency": "08",
+      "name": "Kabupaten Lumajang",
+      "shortName": "Lumajang",
+      "type": "Regency",
+      "bbox": [
+        648.56,
+        611.99,
+        14.17,
+        13.63
+      ],
+      "island": 5,
+      "islandPixels": 741
+    },
+    {
+      "id": 236,
+      "code": "35.09",
+      "slug": "region-35-09",
+      "province": "35",
+      "regency": "09",
+      "name": "Kabupaten Jember",
+      "shortName": "Jember",
+      "type": "Regency",
+      "bbox": [
+        659.3,
+        614.07,
+        23.15,
+        17.61
+      ],
+      "island": 5,
+      "islandPixels": 1338
+    },
+    {
+      "id": 237,
+      "code": "35.10",
+      "slug": "region-35-10",
+      "province": "35",
+      "regency": "10",
+      "name": "Kabupaten Banyuwangi",
+      "shortName": "Banyuwangi",
+      "type": "Regency",
+      "bbox": [
+        676.26,
+        611.66,
+        22.68,
+        26.46
+      ],
+      "island": 5,
+      "islandPixels": 1483
+    },
+    {
+      "id": 238,
+      "code": "35.11",
+      "slug": "region-35-11",
+      "province": "35",
+      "regency": "11",
+      "name": "Kabupaten Bondowoso",
+      "shortName": "Bondowoso",
+      "type": "Regency",
+      "bbox": [
+        669.93,
+        607.82,
+        18.48,
+        11.02
+      ],
+      "island": 5,
+      "islandPixels": 636
+    },
+    {
+      "id": 239,
+      "code": "35.12",
+      "slug": "region-35-12",
+      "province": "35",
+      "regency": "12",
+      "name": "Kabupaten Situbondo",
+      "shortName": "Situbondo",
+      "type": "Regency",
+      "bbox": [
+        668.43,
+        603.38,
+        26.43,
+        11.47
+      ],
+      "island": 5,
+      "islandPixels": 684
+    },
+    {
+      "id": 240,
+      "code": "35.13",
+      "slug": "region-35-13",
+      "province": "35",
+      "regency": "13",
+      "name": "Kabupaten Probolinggo",
+      "shortName": "Probolinggo",
+      "type": "Regency",
+      "bbox": [
+        649.33,
+        605.5,
+        21.2,
+        10.39
+      ],
+      "island": 5,
+      "islandPixels": 708
+    },
+    {
+      "id": 241,
+      "code": "35.14",
+      "slug": "region-35-14",
+      "province": "35",
+      "regency": "14",
+      "name": "Kabupaten Pasuruan",
+      "shortName": "Pasuruan",
+      "type": "Regency",
+      "bbox": [
+        638.94,
+        601.62,
+        15.55,
+        12.16
+      ],
+      "island": 5,
+      "islandPixels": 615
+    },
+    {
+      "id": 242,
+      "code": "35.15",
+      "slug": "region-35-15",
+      "province": "35",
+      "regency": "15",
+      "name": "Kabupaten Sidoarjo",
+      "shortName": "Sidoarjo",
+      "type": "Regency",
+      "bbox": [
+        635.46,
+        595.27,
+        12.51,
+        7.3
+      ],
+      "island": 5,
+      "islandPixels": 301
+    },
+    {
+      "id": 243,
+      "code": "35.16",
+      "slug": "region-35-16",
+      "province": "35",
+      "regency": "16",
+      "name": "Kabupaten Mojokerto",
+      "shortName": "Mojokerto",
+      "type": "Regency",
+      "bbox": [
+        631.77,
+        594.49,
+        9.8,
+        14.05
+      ],
+      "island": 5,
+      "islandPixels": 409
+    },
+    {
+      "id": 244,
+      "code": "35.17",
+      "slug": "region-35-17",
+      "province": "35",
+      "regency": "17",
+      "name": "Kabupaten Jombang",
+      "shortName": "Jombang",
+      "type": "Regency",
+      "bbox": [
+        623.81,
+        595.67,
+        11.61,
+        12.87
+      ],
+      "island": 5,
+      "islandPixels": 457
+    },
+    {
+      "id": 245,
+      "code": "35.18",
+      "slug": "region-35-18",
+      "province": "35",
+      "regency": "18",
+      "name": "Kabupaten Nganjuk",
+      "shortName": "Nganjuk",
+      "type": "Regency",
+      "bbox": [
+        613.82,
+        597.15,
+        13.13,
+        13.08
+      ],
+      "island": 5,
+      "islandPixels": 536
+    },
+    {
+      "id": 246,
+      "code": "35.19",
+      "slug": "region-35-19",
+      "province": "35",
+      "regency": "19",
+      "name": "Kabupaten Madiun",
+      "shortName": "Madiun",
+      "type": "Regency",
+      "bbox": [
+        605.7,
+        597.65,
+        11.81,
+        11.84
+      ],
+      "island": 5,
+      "islandPixels": 461
+    },
+    {
+      "id": 247,
+      "code": "35.20",
+      "slug": "region-35-20",
+      "province": "35",
+      "regency": "20",
+      "name": "Kabupaten Magetan",
+      "shortName": "Magetan",
+      "type": "Regency",
+      "bbox": [
+        597.76,
+        600.56,
+        9.85,
+        8.61
+      ],
+      "island": 5,
+      "islandPixels": 292
+    },
+    {
+      "id": 248,
+      "code": "35.21",
+      "slug": "region-35-21",
+      "province": "35",
+      "regency": "21",
+      "name": "Kabupaten Ngawi",
+      "shortName": "Ngawi",
+      "type": "Regency",
+      "bbox": [
+        595.91,
+        592.74,
+        16.41,
+        11.09
+      ],
+      "island": 5,
+      "islandPixels": 575
+    },
+    {
+      "id": 249,
+      "code": "35.22",
+      "slug": "region-35-22",
+      "province": "35",
+      "regency": "22",
+      "name": "Kabupaten Bojonegoro",
+      "shortName": "Bojonegoro",
+      "type": "Regency",
+      "bbox": [
+        604.92,
+        585.11,
+        21.93,
+        14.28
+      ],
+      "island": 5,
+      "islandPixels": 951
+    },
+    {
+      "id": 250,
+      "code": "35.23",
+      "slug": "region-35-23",
+      "province": "35",
+      "regency": "23",
+      "name": "Kabupaten Tuban",
+      "shortName": "Tuban",
+      "type": "Regency",
+      "bbox": [
+        609.17,
+        578.26,
+        19.36,
+        12.14
+      ],
+      "island": 5,
+      "islandPixels": 806
+    },
+    {
+      "id": 251,
+      "code": "35.24",
+      "slug": "region-35-24",
+      "province": "35",
+      "regency": "24",
+      "name": "Kabupaten Lamongan",
+      "shortName": "Lamongan",
+      "type": "Regency",
+      "bbox": [
+        624.1,
+        581.42,
+        14.18,
+        15.47
+      ],
+      "island": 5,
+      "islandPixels": 719
+    },
+    {
+      "id": 252,
+      "code": "35.25",
+      "slug": "region-35-25",
+      "province": "35",
+      "regency": "25",
+      "name": "Kabupaten Gresik",
+      "shortName": "Gresik",
+      "type": "Regency",
+      "bbox": [
+        632.8,
+        547.58,
+        12.16,
+        50
+      ],
+      "island": 5,
+      "islandPixels": 438
+    },
+    {
+      "id": 253,
+      "code": "35.26",
+      "slug": "region-35-26",
+      "province": "35",
+      "regency": "26",
+      "name": "Kabupaten Bangkalan",
+      "shortName": "Bangkalan",
+      "type": "Regency",
+      "bbox": [
+        641.86,
+        581.97,
+        14,
+        9.85
+      ],
+      "island": 19,
+      "islandPixels": 535
+    },
+    {
+      "id": 254,
+      "code": "35.27",
+      "slug": "region-35-27",
+      "province": "35",
+      "regency": "27",
+      "name": "Kabupaten Sampang",
+      "shortName": "Sampang",
+      "type": "Regency",
+      "bbox": [
+        652.7,
+        582.18,
+        13.09,
+        12.63
+      ],
+      "island": 19,
+      "islandPixels": 507
+    },
+    {
+      "id": 255,
+      "code": "35.28",
+      "slug": "region-35-28",
+      "province": "35",
+      "regency": "28",
+      "name": "Kabupaten Pamekasan",
+      "shortName": "Pamekasan",
+      "type": "Regency",
+      "bbox": [
+        662.17,
+        582.08,
+        8.55,
+        10.92
+      ],
+      "island": 19,
+      "islandPixels": 329
+    },
+    {
+      "id": 256,
+      "code": "35.29",
+      "slug": "region-35-29",
+      "province": "35",
+      "regency": "29",
+      "name": "Kabupaten Sumenep",
+      "shortName": "Sumenep",
+      "type": "Regency",
+      "bbox": [
+        668.54,
+        527.7,
+        79.6,
+        65.25
+      ],
+      "island": 19,
+      "islandPixels": 469
+    },
+    {
+      "id": 257,
+      "code": "35.71",
+      "slug": "region-35-71",
+      "province": "35",
+      "regency": "71",
+      "name": "Kota Kediri",
+      "shortName": "Kediri",
+      "type": "City",
+      "bbox": [
+        620.62,
+        608.31,
+        3.77,
+        3.09
+      ],
+      "island": 5,
+      "islandPixels": 28
+    },
+    {
+      "id": 258,
+      "code": "35.72",
+      "slug": "region-35-72",
+      "province": "35",
+      "regency": "72",
+      "name": "Kota Blitar",
+      "shortName": "Blitar",
+      "type": "City",
+      "bbox": [
+        625.86,
+        616.71,
+        2.02,
+        2.36
+      ],
+      "island": 5,
+      "islandPixels": 13
+    },
+    {
+      "id": 259,
+      "code": "35.73",
+      "slug": "region-35-73",
+      "province": "35",
+      "regency": "73",
+      "name": "Kota Malang",
+      "shortName": "Malang",
+      "type": "City",
+      "bbox": [
+        638.77,
+        612.43,
+        3.68,
+        4.15
+      ],
+      "island": 5,
+      "islandPixels": 46
+    },
+    {
+      "id": 260,
+      "code": "35.74",
+      "slug": "region-35-74",
+      "province": "35",
+      "regency": "74",
+      "name": "Kota Probolinggo",
+      "shortName": "Probolinggo",
+      "type": "City",
+      "bbox": [
+        656.33,
+        606.86,
+        2.34,
+        2.88
+      ],
+      "island": 5,
+      "islandPixels": 22
+    },
+    {
+      "id": 261,
+      "code": "35.75",
+      "slug": "region-35-75",
+      "province": "35",
+      "regency": "75",
+      "name": "Kota Pasuruan",
+      "shortName": "Pasuruan",
+      "type": "City",
+      "bbox": [
+        647.71,
+        603.7,
+        2.4,
+        2.09
+      ],
+      "island": 5,
+      "islandPixels": 16
+    },
+    {
+      "id": 262,
+      "code": "35.76",
+      "slug": "region-35-76",
+      "province": "35",
+      "regency": "76",
+      "name": "Kota Mojokerto",
+      "shortName": "Mojokerto",
+      "type": "City",
+      "bbox": [
+        633.97,
+        598.73,
+        1.84,
+        1.38
+      ],
+      "island": 5,
+      "islandPixels": 8
+    },
+    {
+      "id": 263,
+      "code": "35.77",
+      "slug": "region-35-77",
+      "province": "35",
+      "regency": "77",
+      "name": "Kota Madiun",
+      "shortName": "Madiun",
+      "type": "City",
+      "bbox": [
+        607.05,
+        603.09,
+        1.87,
+        2.53
+      ],
+      "island": 5,
+      "islandPixels": 14
+    },
+    {
+      "id": 264,
+      "code": "35.78",
+      "slug": "region-35-78",
+      "province": "35",
+      "regency": "78",
+      "name": "Kota Surabaya",
+      "shortName": "Surabaya",
+      "type": "City",
+      "bbox": [
+        639.4,
+        591.14,
+        7.57,
+        4.76
+      ],
+      "island": 5,
+      "islandPixels": 138
+    },
+    {
+      "id": 265,
+      "code": "35.79",
+      "slug": "region-35-79",
+      "province": "35",
+      "regency": "79",
+      "name": "Kota Batu",
+      "shortName": "Batu",
+      "type": "City",
+      "bbox": [
+        635.98,
+        607.16,
+        3.58,
+        6.11
+      ],
+      "island": 5,
+      "islandPixels": 80
+    },
+    {
+      "id": 266,
+      "code": "36.01",
+      "slug": "region-36-01",
+      "province": "36",
+      "regency": "01",
+      "name": "Kabupaten Pandeglang",
+      "shortName": "Pandeglang",
+      "type": "Regency",
+      "bbox": [
+        418.05,
+        562.58,
+        31.92,
+        23.42
+      ],
+      "island": 5,
+      "islandPixels": 1081
+    },
+    {
+      "id": 267,
+      "code": "36.02",
+      "slug": "region-36-02",
+      "province": "36",
+      "regency": "02",
+      "name": "Kabupaten Lebak",
+      "shortName": "Lebak",
+      "type": "Regency",
+      "bbox": [
+        440.6,
+        564.56,
+        19.6,
+        20.93
+      ],
+      "island": 5,
+      "islandPixels": 1369
+    },
+    {
+      "id": 268,
+      "code": "36.03",
+      "slug": "region-36-03",
+      "province": "36",
+      "regency": "03",
+      "name": "Kabupaten Tangerang",
+      "shortName": "Tangerang",
+      "type": "Regency",
+      "bbox": [
+        454.67,
+        555.98,
+        11.44,
+        10.72
+      ],
+      "island": 5,
+      "islandPixels": 425
+    },
+    {
+      "id": 269,
+      "code": "36.04",
+      "slug": "region-36-04",
+      "province": "36",
+      "regency": "04",
+      "name": "Kabupaten Serang",
+      "shortName": "Serang",
+      "type": "Regency",
+      "bbox": [
+        439.48,
+        550.29,
+        17.36,
+        15.6
+      ],
+      "island": 5,
+      "islandPixels": 600
+    },
+    {
+      "id": 270,
+      "code": "36.71",
+      "slug": "region-36-71",
+      "province": "36",
+      "regency": "71",
+      "name": "Kota Tangerang",
+      "shortName": "Tangerang",
+      "type": "City",
+      "bbox": [
+        460.94,
+        558.84,
+        5.82,
+        4.7
+      ],
+      "island": 5,
+      "islandPixels": 73
+    },
+    {
+      "id": 271,
+      "code": "36.72",
+      "slug": "region-36-72",
+      "province": "36",
+      "regency": "72",
+      "name": "Kota Cilegon",
+      "shortName": "Cilegon",
+      "type": "City",
+      "bbox": [
+        442.33,
+        552.31,
+        4.92,
+        6.04
+      ],
+      "island": 5,
+      "islandPixels": 65
+    },
+    {
+      "id": 272,
+      "code": "36.73",
+      "slug": "region-36-73",
+      "province": "36",
+      "regency": "73",
+      "name": "Kota Serang",
+      "shortName": "Serang",
+      "type": "City",
+      "bbox": [
+        446.59,
+        556.42,
+        5.61,
+        6.01
+      ],
+      "island": 5,
+      "islandPixels": 110
+    },
+    {
+      "id": 273,
+      "code": "36.74",
+      "slug": "region-36-74",
+      "province": "36",
+      "regency": "74",
+      "name": "Kota Tangerang Selatan",
+      "shortName": "Tangerang Selatan",
+      "type": "City",
+      "bbox": [
+        463.46,
+        562.76,
+        4.23,
+        3.92
+      ],
+      "island": 5,
+      "islandPixels": 67
+    },
+    {
+      "id": 274,
+      "code": "51.01",
+      "slug": "region-51-01",
+      "province": "51",
+      "regency": "01",
+      "name": "Kabupaten Jembrana",
+      "shortName": "Jembrana",
+      "type": "Regency",
+      "bbox": [
+        693.82,
+        619.81,
+        14.92,
+        9.05
+      ],
+      "island": 15,
+      "islandPixels": 347
+    },
+    {
+      "id": 275,
+      "code": "51.02",
+      "slug": "region-51-02",
+      "province": "51",
+      "regency": "02",
+      "name": "Kabupaten Tabanan",
+      "shortName": "Tabanan",
+      "type": "Regency",
+      "bbox": [
+        708.11,
+        622.25,
+        8.93,
+        11.59
+      ],
+      "island": 15,
+      "islandPixels": 349
+    },
+    {
+      "id": 276,
+      "code": "51.03",
+      "slug": "region-51-03",
+      "province": "51",
+      "regency": "03",
+      "name": "Kabupaten Badung",
+      "shortName": "Badung",
+      "type": "Regency",
+      "bbox": [
+        713.1,
+        622.14,
+        4.94,
+        18.03
+      ],
+      "island": 15,
+      "islandPixels": 165
+    },
+    {
+      "id": 277,
+      "code": "51.04",
+      "slug": "region-51-04",
+      "province": "51",
+      "regency": "04",
+      "name": "Kabupaten Gianyar",
+      "shortName": "Gianyar",
+      "type": "Regency",
+      "bbox": [
+        717.27,
+        624.34,
+        4.31,
+        9.93
+      ],
+      "island": 15,
+      "islandPixels": 149
+    },
+    {
+      "id": 278,
+      "code": "51.05",
+      "slug": "region-51-05",
+      "province": "51",
+      "regency": "05",
+      "name": "Kabupaten Klungkung",
+      "shortName": "Klungkung",
+      "type": "Regency",
+      "bbox": [
+        721.06,
+        628.62,
+        8.18,
+        10.65
+      ],
+      "island": 110,
+      "islandPixels": 81
+    },
+    {
+      "id": 279,
+      "code": "51.06",
+      "slug": "region-51-06",
+      "province": "51",
+      "regency": "06",
+      "name": "Kabupaten Bangli",
+      "shortName": "Bangli",
+      "type": "Regency",
+      "bbox": [
+        717.48,
+        619.25,
+        6.7,
+        11.33
+      ],
+      "island": 15,
+      "islandPixels": 217
+    },
+    {
+      "id": 280,
+      "code": "51.07",
+      "slug": "region-51-07",
+      "province": "51",
+      "regency": "07",
+      "name": "Kabupaten Karangasem",
+      "shortName": "Karangasem",
+      "type": "Regency",
+      "bbox": [
+        722.14,
+        619.98,
+        9.52,
+        11.35
+      ],
+      "island": 15,
+      "islandPixels": 345
+    },
+    {
+      "id": 281,
+      "code": "51.08",
+      "slug": "region-51-08",
+      "province": "51",
+      "regency": "08",
+      "name": "Kabupaten Buleleng",
+      "shortName": "Buleleng",
+      "type": "Regency",
+      "bbox": [
+        693.84,
+        616.88,
+        30.28,
+        9.49
+      ],
+      "island": 15,
+      "islandPixels": 548
+    },
+    {
+      "id": 282,
+      "code": "51.71",
+      "slug": "region-51-71",
+      "province": "51",
+      "regency": "71",
+      "name": "Kota Denpasar",
+      "shortName": "Denpasar",
+      "type": "City",
+      "bbox": [
+        715.71,
+        632.54,
+        3.01,
+        4.75
+      ],
+      "island": 15,
+      "islandPixels": 52
+    },
+    {
+      "id": 283,
+      "code": "52.01",
+      "slug": "region-52-01",
+      "province": "52",
+      "regency": "01",
+      "name": "Kabupaten Lombok Barat",
+      "shortName": "Lombok Barat",
+      "type": "Regency",
+      "bbox": [
+        734.89,
+        627.18,
+        15.26,
+        15.12
+      ],
+      "island": 17,
+      "islandPixels": 377
+    },
+    {
+      "id": 284,
+      "code": "52.02",
+      "slug": "region-52-02",
+      "province": "52",
+      "regency": "02",
+      "name": "Kabupaten Lombok Tengah",
+      "shortName": "Lombok Tengah",
+      "type": "Regency",
+      "bbox": [
+        742.88,
+        627.14,
+        10.48,
+        16.16
+      ],
+      "island": 17,
+      "islandPixels": 486
+    },
+    {
+      "id": 285,
+      "code": "52.03",
+      "slug": "region-52-03",
+      "province": "52",
+      "regency": "03",
+      "name": "Kabupaten Lombok Timur",
+      "shortName": "Lombok Timur",
+      "type": "Regency",
+      "bbox": [
+        751.28,
+        622.32,
+        11.19,
+        20.45
+      ],
+      "island": 17,
+      "islandPixels": 657
+    },
+    {
+      "id": 286,
+      "code": "52.04",
+      "slug": "region-52-04",
+      "province": "52",
+      "regency": "04",
+      "name": "Kabupaten Sumbawa",
+      "shortName": "Sumbawa",
+      "type": "Regency",
+      "bbox": [
+        764.97,
+        618.83,
+        44.15,
+        28.87
+      ],
+      "island": 8,
+      "islandPixels": 2561
+    },
+    {
+      "id": 287,
+      "code": "52.05",
+      "slug": "region-52-05",
+      "province": "52",
+      "regency": "05",
+      "name": "Kabupaten Dompu",
+      "shortName": "Dompu",
+      "type": "Regency",
+      "bbox": [
+        790.16,
+        617.97,
+        25.15,
+        23.36
+      ],
+      "island": 8,
+      "islandPixels": 933
+    },
+    {
+      "id": 288,
+      "code": "52.06",
+      "slug": "region-52-06",
+      "province": "52",
+      "regency": "06",
+      "name": "Kabupaten Bima",
+      "shortName": "Bima",
+      "type": "Regency",
+      "bbox": [
+        792.34,
+        617.44,
+        46.7,
+        23.8
+      ],
+      "island": 8,
+      "islandPixels": 1671
+    },
+    {
+      "id": 289,
+      "code": "52.07",
+      "slug": "region-52-07",
+      "province": "52",
+      "regency": "07",
+      "name": "Kabupaten Sumbawa Barat",
+      "shortName": "Sumbawa Barat",
+      "type": "Regency",
+      "bbox": [
+        761.21,
+        629.57,
+        11.36,
+        18.27
+      ],
+      "island": 8,
+      "islandPixels": 712
+    },
+    {
+      "id": 290,
+      "code": "52.08",
+      "slug": "region-52-08",
+      "province": "52",
+      "regency": "08",
+      "name": "Kabupaten Lombok Utara",
+      "shortName": "Lombok Utara",
+      "type": "Regency",
+      "bbox": [
+        740.99,
+        621.28,
+        13.77,
+        7.98
+      ],
+      "island": 17,
+      "islandPixels": 326
+    },
+    {
+      "id": 291,
+      "code": "52.71",
+      "slug": "region-52-71",
+      "province": "52",
+      "regency": "71",
+      "name": "Kota Mataram",
+      "shortName": "Mataram",
+      "type": "City",
+      "bbox": [
+        742.22,
+        631.34,
+        3.01,
+        2.22
+      ],
+      "island": 17,
+      "islandPixels": 26
+    },
+    {
+      "id": 292,
+      "code": "52.72",
+      "slug": "region-52-72",
+      "province": "52",
+      "regency": "72",
+      "name": "Kota Bima",
+      "shortName": "Bima",
+      "type": "City",
+      "bbox": [
+        819.9,
+        625.02,
+        5.86,
+        5.76
+      ],
+      "island": 8,
+      "islandPixels": 88
+    },
+    {
+      "id": 293,
+      "code": "53.01",
+      "slug": "region-53-01",
+      "province": "53",
+      "regency": "01",
+      "name": "Kabupaten Kupang",
+      "shortName": "Kupang",
+      "type": "Regency",
+      "bbox": [
+        955.01,
+        652.14,
+        28.3,
+        32.94
+      ],
+      "island": 10,
+      "islandPixels": 2038
+    },
+    {
+      "id": 294,
+      "code": "53.02",
+      "slug": "region-53-02",
+      "province": "53",
+      "regency": "02",
+      "name": "Kabupaten Timor Tengah Selatan",
+      "shortName": "Timor Tengah Selatan",
+      "type": "Regency",
+      "bbox": [
+        978.2,
+        658.57,
+        22.65,
+        20.7
+      ],
+      "island": 10,
+      "islandPixels": 1633
+    },
+    {
+      "id": 295,
+      "code": "53.03",
+      "slug": "region-53-03",
+      "province": "53",
+      "regency": "03",
+      "name": "Kabupaten Timor Tengah Utara",
+      "shortName": "Timor Tengah Utara",
+      "type": "Regency",
+      "bbox": [
+        979.32,
+        645.14,
+        22.6,
+        19.05
+      ],
+      "island": 10,
+      "islandPixels": 1085
+    },
+    {
+      "id": 296,
+      "code": "53.04",
+      "slug": "region-53-04",
+      "province": "53",
+      "regency": "04",
+      "name": "Kabupaten Belu",
+      "shortName": "Belu",
+      "type": "Regency",
+      "bbox": [
+        999.99,
+        643.33,
+        11.85,
+        12.9
+      ],
+      "island": 10,
+      "islandPixels": 461
+    },
+    {
+      "id": 297,
+      "code": "53.05",
+      "slug": "region-53-05",
+      "province": "53",
+      "regency": "05",
+      "name": "Kabupaten Alor",
+      "shortName": "Alor",
+      "type": "Regency",
+      "bbox": [
+        970.67,
+        618.5,
+        39.67,
+        12.82
+      ],
+      "island": 32,
+      "islandPixels": 864
+    },
+    {
+      "id": 298,
+      "code": "53.06",
+      "slug": "region-53-06",
+      "province": "53",
+      "regency": "06",
+      "name": "Kabupaten Flores Timur",
+      "shortName": "Flores Timur",
+      "type": "Regency",
+      "bbox": [
+        936.62,
+        616.94,
+        20.43,
+        17.22
+      ],
+      "island": 9,
+      "islandPixels": 420
+    },
+    {
+      "id": 299,
+      "code": "53.07",
+      "slug": "region-53-07",
+      "province": "53",
+      "regency": "07",
+      "name": "Kabupaten Sikka",
+      "shortName": "Sikka",
+      "type": "Regency",
+      "bbox": [
+        907.89,
+        618.21,
+        29.89,
+        20.7
+      ],
+      "island": 9,
+      "islandPixels": 642
+    },
+    {
+      "id": 300,
+      "code": "53.08",
+      "slug": "region-53-08",
+      "province": "53",
+      "regency": "08",
+      "name": "Kabupaten Ende",
+      "shortName": "Ende",
+      "type": "Regency",
+      "bbox": [
+        899.59,
+        628.08,
+        18.64,
+        13.77
+      ],
+      "island": 9,
+      "islandPixels": 859
+    },
+    {
+      "id": 301,
+      "code": "53.09",
+      "slug": "region-53-09",
+      "province": "53",
+      "regency": "09",
+      "name": "Kabupaten Ngada",
+      "shortName": "Ngada",
+      "type": "Regency",
+      "bbox": [
+        882.33,
+        625.21,
+        11.32,
+        18.1
+      ],
+      "island": 9,
+      "islandPixels": 716
+    },
+    {
+      "id": 302,
+      "code": "53.10",
+      "slug": "region-53-10",
+      "province": "53",
+      "regency": "10",
+      "name": "Kabupaten Manggarai",
+      "shortName": "Manggarai",
+      "type": "Regency",
+      "bbox": [
+        865.23,
+        622.18,
+        9.29,
+        19.92
+      ],
+      "island": 9,
+      "islandPixels": 543
+    },
+    {
+      "id": 303,
+      "code": "53.11",
+      "slug": "region-53-11",
+      "province": "53",
+      "regency": "11",
+      "name": "Kabupaten Sumba Timur",
+      "shortName": "Sumba Timur",
+      "type": "Regency",
+      "bbox": [
+        848.72,
+        652.77,
+        34.74,
+        31.25
+      ],
+      "island": 13,
+      "islandPixels": 2891
+    },
+    {
+      "id": 304,
+      "code": "53.12",
+      "slug": "region-53-12",
+      "province": "53",
+      "regency": "12",
+      "name": "Kabupaten Sumba Barat",
+      "shortName": "Sumba Barat",
+      "type": "Regency",
+      "bbox": [
+        830.48,
+        655.72,
+        15.86,
+        12.45
+      ],
+      "island": 13,
+      "islandPixels": 318
+    },
+    {
+      "id": 305,
+      "code": "53.13",
+      "slug": "region-53-13",
+      "province": "53",
+      "regency": "13",
+      "name": "Kabupaten Lembata",
+      "shortName": "Lembata",
+      "type": "Regency",
+      "bbox": [
+        953.1,
+        608.51,
+        21.23,
+        23.85
+      ],
+      "island": 44,
+      "islandPixels": 523
+    },
+    {
+      "id": 306,
+      "code": "53.14",
+      "slug": "region-53-14",
+      "province": "53",
+      "regency": "14",
+      "name": "Kabupaten Rote Ndao",
+      "shortName": "Rote Ndao",
+      "type": "Regency",
+      "bbox": [
+        936.39,
+        686.89,
+        23.69,
+        17.02
+      ],
+      "island": 45,
+      "islandPixels": 506
+    },
+    {
+      "id": 307,
+      "code": "53.15",
+      "slug": "region-53-15",
+      "province": "53",
+      "regency": "15",
+      "name": "Kabupaten Manggarai Barat",
+      "shortName": "Manggarai Barat",
+      "type": "Regency",
+      "bbox": [
+        838.98,
+        623.38,
+        31.2,
+        17.3
+      ],
+      "island": 9,
+      "islandPixels": 1046
+    },
+    {
+      "id": 308,
+      "code": "53.16",
+      "slug": "region-53-16",
+      "province": "53",
+      "regency": "16",
+      "name": "Kabupaten Nagekeo",
+      "shortName": "Nagekeo",
+      "type": "Regency",
+      "bbox": [
+        890.78,
+        628,
+        12.67,
+        13.97
+      ],
+      "island": 9,
+      "islandPixels": 580
+    },
+    {
+      "id": 309,
+      "code": "53.17",
+      "slug": "region-53-17",
+      "province": "53",
+      "regency": "17",
+      "name": "Kabupaten Sumba Tengah",
+      "shortName": "Sumba Tengah",
+      "type": "Regency",
+      "bbox": [
+        840.7,
+        654.77,
+        15.49,
+        14.34
+      ],
+      "island": 13,
+      "islandPixels": 737
+    },
+    {
+      "id": 310,
+      "code": "53.18",
+      "slug": "region-53-18",
+      "province": "53",
+      "regency": "18",
+      "name": "Kabupaten Sumba Barat Daya",
+      "shortName": "Sumba Barat Daya",
+      "type": "Regency",
+      "bbox": [
+        826.67,
+        655.16,
+        14.12,
+        11.03
+      ],
+      "island": 13,
+      "islandPixels": 571
+    },
+    {
+      "id": 311,
+      "code": "53.19",
+      "slug": "region-53-19",
+      "province": "53",
+      "regency": "19",
+      "name": "Kabupaten Manggarai Timur",
+      "shortName": "Manggarai Timur",
+      "type": "Regency",
+      "bbox": [
+        872.21,
+        622.58,
+        13.82,
+        18.87
+      ],
+      "island": 9,
+      "islandPixels": 989
+    },
+    {
+      "id": 312,
+      "code": "53.20",
+      "slug": "region-53-20",
+      "province": "53",
+      "regency": "20",
+      "name": "Kabupaten Sabu Raijua",
+      "shortName": "Sabu Raijua",
+      "type": "Regency",
+      "bbox": [
+        895.9,
+        686.52,
+        21.8,
+        12.11
+      ],
+      "island": 74,
+      "islandPixels": 172
+    },
+    {
+      "id": 313,
+      "code": "53.21",
+      "slug": "region-53-21",
+      "province": "53",
+      "regency": "21",
+      "name": "Kabupaten Malaka",
+      "shortName": "Malaka",
+      "type": "Regency",
+      "bbox": [
+        995.57,
+        653.48,
+        13.2,
+        14.48
+      ],
+      "island": 10,
+      "islandPixels": 462
+    },
+    {
+      "id": 314,
+      "code": "53.71",
+      "slug": "region-53-71",
+      "province": "53",
+      "regency": "71",
+      "name": "Kota Kupang",
+      "shortName": "Kupang",
+      "type": "City",
+      "bbox": [
+        962.61,
+        677.84,
+        4.88,
+        4.95
+      ],
+      "island": 10,
+      "islandPixels": 65
+    },
+    {
+      "id": 315,
+      "code": "61.01",
+      "slug": "region-61-01",
+      "province": "61",
+      "regency": "01",
+      "name": "Kabupaten Sambas",
+      "shortName": "Sambas",
+      "type": "Regency",
+      "bbox": [
+        530.39,
+        317.22,
+        25.18,
+        33.17
+      ],
+      "island": 1,
+      "islandPixels": 2420
+    },
+    {
+      "id": 316,
+      "code": "61.02",
+      "slug": "region-61-02",
+      "province": "61",
+      "regency": "02",
+      "name": "Kabupaten Mempawah",
+      "shortName": "Mempawah",
+      "type": "Regency",
+      "bbox": [
+        521.46,
+        358.57,
+        23.09,
+        19.97
+      ],
+      "island": 1,
+      "islandPixels": 793
+    },
+    {
+      "id": 317,
+      "code": "61.03",
+      "slug": "region-61-03",
+      "province": "61",
+      "regency": "03",
+      "name": "Kabupaten Sanggau",
+      "shortName": "Sanggau",
+      "type": "Regency",
+      "bbox": [
+        558.19,
+        343.27,
+        34.6,
+        50.21
+      ],
+      "island": 1,
+      "islandPixels": 5093
+    },
+    {
+      "id": 318,
+      "code": "61.04",
+      "slug": "region-61-04",
+      "province": "61",
+      "regency": "04",
+      "name": "Kabupaten Ketapang",
+      "shortName": "Ketapang",
+      "type": "Regency",
+      "bbox": [
+        557.18,
+        388.29,
+        45.32,
+        81.05
+      ],
+      "island": 1,
+      "islandPixels": 12269
+    },
+    {
+      "id": 319,
+      "code": "61.05",
+      "slug": "region-61-05",
+      "province": "61",
+      "regency": "05",
+      "name": "Kabupaten Sintang",
+      "shortName": "Sintang",
+      "type": "Regency",
+      "bbox": [
+        585.27,
+        346.63,
+        79.35,
+        52.79
+      ],
+      "island": 1,
+      "islandPixels": 8987
+    },
+    {
+      "id": 320,
+      "code": "61.06",
+      "slug": "region-61-06",
+      "province": "61",
+      "regency": "06",
+      "name": "Kabupaten Kapuas Hulu",
+      "shortName": "Kapuas Hulu",
+      "type": "Regency",
+      "bbox": [
+        608.04,
+        331.79,
+        79.1,
+        44.97
+      ],
+      "island": 1,
+      "islandPixels": 12796
+    },
+    {
+      "id": 321,
+      "code": "61.07",
+      "slug": "region-61-07",
+      "province": "61",
+      "regency": "07",
+      "name": "Kabupaten Bengkayang",
+      "shortName": "Bengkayang",
+      "type": "Regency",
+      "bbox": [
+        524.22,
+        333.27,
+        42.88,
+        29.82
+      ],
+      "island": 1,
+      "islandPixels": 2237
+    },
+    {
+      "id": 322,
+      "code": "61.08",
+      "slug": "region-61-08",
+      "province": "61",
+      "regency": "08",
+      "name": "Kabupaten Landak",
+      "shortName": "Landak",
+      "type": "Regency",
+      "bbox": [
+        537.78,
+        348,
+        32.76,
+        31.67
+      ],
+      "island": 1,
+      "islandPixels": 3442
+    },
+    {
+      "id": 323,
+      "code": "61.09",
+      "slug": "region-61-09",
+      "province": "61",
+      "regency": "09",
+      "name": "Kabupaten Sekadau",
+      "shortName": "Sekadau",
+      "type": "Regency",
+      "bbox": [
+        579.2,
+        356.88,
+        21.97,
+        41.95
+      ],
+      "island": 1,
+      "islandPixels": 2457
+    },
+    {
+      "id": 324,
+      "code": "61.10",
+      "slug": "region-61-10",
+      "province": "61",
+      "regency": "10",
+      "name": "Kabupaten Melawi",
+      "shortName": "Melawi",
+      "type": "Regency",
+      "bbox": [
+        595.77,
+        382.49,
+        39.86,
+        35.23
+      ],
+      "island": 1,
+      "islandPixels": 4134
+    },
+    {
+      "id": 325,
+      "code": "61.11",
+      "slug": "region-61-11",
+      "province": "61",
+      "regency": "11",
+      "name": "Kabupaten Kayong Utara",
+      "shortName": "Kayong Utara",
+      "type": "Regency",
+      "bbox": [
+        523.76,
+        400.08,
+        51.55,
+        30.18
+      ],
+      "island": 1,
+      "islandPixels": 1167
+    },
+    {
+      "id": 326,
+      "code": "61.12",
+      "slug": "region-61-12",
+      "province": "61",
+      "regency": "12",
+      "name": "Kabupaten Kubu Raya",
+      "shortName": "Kubu Raya",
+      "type": "Regency",
+      "bbox": [
+        534.92,
+        371.93,
+        27.13,
+        36.75
+      ],
+      "island": 1,
+      "islandPixels": 2896
+    },
+    {
+      "id": 327,
+      "code": "61.71",
+      "slug": "region-61-71",
+      "province": "61",
+      "regency": "71",
+      "name": "Kota Pontianak",
+      "shortName": "Pontianak",
+      "type": "City",
+      "bbox": [
+        541.41,
+        377.59,
+        3.28,
+        4.02
+      ],
+      "island": 1,
+      "islandPixels": 49
+    },
+    {
+      "id": 328,
+      "code": "61.72",
+      "slug": "region-61-72",
+      "province": "61",
+      "regency": "72",
+      "name": "Kota Singkawang",
+      "shortName": "Singkawang",
+      "type": "City",
+      "bbox": [
+        529.58,
+        348.65,
+        8.92,
+        8.06
+      ],
+      "island": 1,
+      "islandPixels": 224
+    },
+    {
+      "id": 329,
+      "code": "62.01",
+      "slug": "region-62-01",
+      "province": "62",
+      "regency": "01",
+      "name": "Kabupaten Kotawaringin Barat",
+      "shortName": "Kotawaringin Barat",
+      "type": "Regency",
+      "bbox": [
+        598.84,
+        422.53,
+        27.25,
+        60.33
+      ],
+      "island": 1,
+      "islandPixels": 3877
+    },
+    {
+      "id": 330,
+      "code": "62.02",
+      "slug": "region-62-02",
+      "province": "62",
+      "regency": "02",
+      "name": "Kabupaten Kotawaringin Timur",
+      "shortName": "Kotawaringin Timur",
+      "type": "Regency",
+      "bbox": [
+        623.94,
+        413.97,
+        35.44,
+        62.23
+      ],
+      "island": 1,
+      "islandPixels": 6354
+    },
+    {
+      "id": 331,
+      "code": "62.03",
+      "slug": "region-62-03",
+      "province": "62",
+      "regency": "03",
+      "name": "Kabupaten Kapuas",
+      "shortName": "Kapuas",
+      "type": "Regency",
+      "bbox": [
+        671.55,
+        389.99,
+        33.08,
+        91.08
+      ],
+      "island": 1,
+      "islandPixels": 6966
+    },
+    {
+      "id": 332,
+      "code": "62.04",
+      "slug": "region-62-04",
+      "province": "62",
+      "regency": "04",
+      "name": "Kabupaten Barito Selatan",
+      "shortName": "Barito Selatan",
+      "type": "Regency",
+      "bbox": [
+        698.7,
+        415.68,
+        25.35,
+        40
+      ],
+      "island": 1,
+      "islandPixels": 2552
+    },
+    {
+      "id": 333,
+      "code": "62.05",
+      "slug": "region-62-05",
+      "province": "62",
+      "regency": "05",
+      "name": "Kabupaten Barito Utara",
+      "shortName": "Barito Utara",
+      "type": "Regency",
+      "bbox": [
+        694.47,
+        380.06,
+        41.24,
+        41.83
+      ],
+      "island": 1,
+      "islandPixels": 4089
+    },
+    {
+      "id": 334,
+      "code": "62.06",
+      "slug": "region-62-06",
+      "province": "62",
+      "regency": "06",
+      "name": "Kabupaten Katingan",
+      "shortName": "Katingan",
+      "type": "Regency",
+      "bbox": [
+        624.8,
+        392.08,
+        49.22,
+        85.91
+      ],
+      "island": 1,
+      "islandPixels": 8329
+    },
+    {
+      "id": 335,
+      "code": "62.07",
+      "slug": "region-62-07",
+      "province": "62",
+      "regency": "07",
+      "name": "Kabupaten Seruyan",
+      "shortName": "Seruyan",
+      "type": "Regency",
+      "bbox": [
+        605.58,
+        399.32,
+        41.38,
+        84.06
+      ],
+      "island": 1,
+      "islandPixels": 6224
+    },
+    {
+      "id": 336,
+      "code": "62.08",
+      "slug": "region-62-08",
+      "province": "62",
+      "regency": "08",
+      "name": "Kabupaten Sukamara",
+      "shortName": "Sukamara",
+      "type": "Regency",
+      "bbox": [
+        584.5,
+        438.27,
+        19.71,
+        31.03
+      ],
+      "island": 1,
+      "islandPixels": 1299
+    },
+    {
+      "id": 337,
+      "code": "62.09",
+      "slug": "region-62-09",
+      "province": "62",
+      "regency": "09",
+      "name": "Kabupaten Lamandau",
+      "shortName": "Lamandau",
+      "type": "Regency",
+      "bbox": [
+        588.36,
+        415.45,
+        29.05,
+        31.64
+      ],
+      "island": 1,
+      "islandPixels": 3130
+    },
+    {
+      "id": 338,
+      "code": "62.10",
+      "slug": "region-62-10",
+      "province": "62",
+      "regency": "10",
+      "name": "Kabupaten Gunung Mas",
+      "shortName": "Gunung Mas",
+      "type": "Regency",
+      "bbox": [
+        656.17,
+        387.31,
+        25.11,
+        40.29
+      ],
+      "island": 1,
+      "islandPixels": 3810
+    },
+    {
+      "id": 339,
+      "code": "62.11",
+      "slug": "region-62-11",
+      "province": "62",
+      "regency": "11",
+      "name": "Kabupaten Pulang Pisau",
+      "shortName": "Pulang Pisau",
+      "type": "Regency",
+      "bbox": [
+        668.69,
+        423.64,
+        22.68,
+        57.57
+      ],
+      "island": 1,
+      "islandPixels": 3950
+    },
+    {
+      "id": 340,
+      "code": "62.12",
+      "slug": "region-62-12",
+      "province": "62",
+      "regency": "12",
+      "name": "Kabupaten Murung Raya",
+      "shortName": "Murung Raya",
+      "type": "Regency",
+      "bbox": [
+        657.99,
+        355.35,
+        56.68,
+        48.9
+      ],
+      "island": 1,
+      "islandPixels": 9642
+    },
+    {
+      "id": 341,
+      "code": "62.13",
+      "slug": "region-62-13",
+      "province": "62",
+      "regency": "13",
+      "name": "Kabupaten Barito Timur",
+      "shortName": "Barito Timur",
+      "type": "Regency",
+      "bbox": [
+        708.06,
+        426.26,
+        15.65,
+        23.23
+      ],
+      "island": 1,
+      "islandPixels": 1319
+    },
+    {
+      "id": 342,
+      "code": "62.71",
+      "slug": "region-62-71",
+      "province": "62",
+      "regency": "71",
+      "name": "Kota Palangkaraya",
+      "shortName": "Palangkaraya",
+      "type": "City",
+      "bbox": [
+        665.58,
+        425.53,
+        18.65,
+        24.19
+      ],
+      "island": 1,
+      "islandPixels": 1163
+    },
+    {
+      "id": 343,
+      "code": "63.01",
+      "slug": "region-63-01",
+      "province": "63",
+      "regency": "01",
+      "name": "Kabupaten Tanah Laut",
+      "shortName": "Tanah Laut",
+      "type": "Regency",
+      "bbox": [
+        696.24,
+        482.43,
+        25.54,
+        19.72
+      ],
+      "island": 1,
+      "islandPixels": 1570
+    },
+    {
+      "id": 344,
+      "code": "63.02",
+      "slug": "region-63-02",
+      "province": "63",
+      "regency": "02",
+      "name": "Kabupaten Kotabaru",
+      "shortName": "Kotabaru",
+      "type": "Regency",
+      "bbox": [
+        725.71,
+        446.86,
+        57.54,
+        77.87
+      ],
+      "island": 1,
+      "islandPixels": 2846
+    },
+    {
+      "id": 345,
+      "code": "63.03",
+      "slug": "region-63-03",
+      "province": "63",
+      "regency": "03",
+      "name": "Kabupaten Banjar",
+      "shortName": "Banjar",
+      "type": "Regency",
+      "bbox": [
+        696.03,
+        462.33,
+        32.19,
+        26.55
+      ],
+      "island": 1,
+      "islandPixels": 1874
+    },
+    {
+      "id": 346,
+      "code": "63.04",
+      "slug": "region-63-04",
+      "province": "63",
+      "regency": "04",
+      "name": "Kabupaten Barito Kuala",
+      "shortName": "Barito Kuala",
+      "type": "Regency",
+      "bbox": [
+        691.31,
+        453.26,
+        15.44,
+        28.94
+      ],
+      "island": 1,
+      "islandPixels": 985
+    },
+    {
+      "id": 347,
+      "code": "63.05",
+      "slug": "region-63-05",
+      "province": "63",
+      "regency": "05",
+      "name": "Kabupaten Tapin",
+      "shortName": "Tapin",
+      "type": "Regency",
+      "bbox": [
+        704.68,
+        453.36,
+        20.89,
+        19.78
+      ],
+      "island": 1,
+      "islandPixels": 881
+    },
+    {
+      "id": 348,
+      "code": "63.06",
+      "slug": "region-63-06",
+      "province": "63",
+      "regency": "06",
+      "name": "Kabupaten Hulu Sungai Selatan",
+      "shortName": "Hulu Sungai Selatan",
+      "type": "Regency",
+      "bbox": [
+        706.61,
+        452.57,
+        21.67,
+        12.92
+      ],
+      "island": 1,
+      "islandPixels": 691
+    },
+    {
+      "id": 349,
+      "code": "63.07",
+      "slug": "region-63-07",
+      "province": "63",
+      "regency": "07",
+      "name": "Kabupaten Hulu Sungai Tengah",
+      "shortName": "Hulu Sungai Tengah",
+      "type": "Regency",
+      "bbox": [
+        715.18,
+        451.17,
+        19.71,
+        9.75
+      ],
+      "island": 1,
+      "islandPixels": 644
+    },
+    {
+      "id": 350,
+      "code": "63.08",
+      "slug": "region-63-08",
+      "province": "63",
+      "regency": "08",
+      "name": "Kabupaten Hulu Sungai Utara",
+      "shortName": "Hulu Sungai Utara",
+      "type": "Regency",
+      "bbox": [
+        706.44,
+        446.49,
+        15.98,
+        7.7
+      ],
+      "island": 1,
+      "islandPixels": 373
+    },
+    {
+      "id": 351,
+      "code": "63.09",
+      "slug": "region-63-09",
+      "province": "63",
+      "regency": "09",
+      "name": "Kabupaten Tabalong",
+      "shortName": "Tabalong",
+      "type": "Regency",
+      "bbox": [
+        714.32,
+        417.49,
+        18.71,
+        30.94
+      ],
+      "island": 1,
+      "islandPixels": 1416
+    },
+    {
+      "id": 352,
+      "code": "63.10",
+      "slug": "region-63-10",
+      "province": "63",
+      "regency": "10",
+      "name": "Kabupaten Tanah Bumbu",
+      "shortName": "Tanah Bumbu",
+      "type": "Regency",
+      "bbox": [
+        718.01,
+        467.51,
+        24.81,
+        25.29
+      ],
+      "island": 1,
+      "islandPixels": 1999
+    },
+    {
+      "id": 353,
+      "code": "63.11",
+      "slug": "region-63-11",
+      "province": "63",
+      "regency": "11",
+      "name": "Kabupaten Balangan",
+      "shortName": "Balangan",
+      "type": "Regency",
+      "bbox": [
+        719.85,
+        438.99,
+        15.47,
+        14.54
+      ],
+      "island": 1,
+      "islandPixels": 748
+    },
+    {
+      "id": 354,
+      "code": "63.71",
+      "slug": "region-63-71",
+      "province": "63",
+      "regency": "71",
+      "name": "Kota Banjarmasin",
+      "shortName": "Banjarmasin",
+      "type": "City",
+      "bbox": [
+        696.5,
+        475.25,
+        4.06,
+        3.39
+      ],
+      "island": 1,
+      "islandPixels": 39
+    },
+    {
+      "id": 355,
+      "code": "63.72",
+      "slug": "region-63-72",
+      "province": "63",
+      "regency": "72",
+      "name": "Kota Banjarbaru",
+      "shortName": "Banjarbaru",
+      "type": "City",
+      "bbox": [
+        701,
+        478.51,
+        6.88,
+        5.65
+      ],
+      "island": 1,
+      "islandPixels": 127
+    },
+    {
+      "id": 356,
+      "code": "64.01",
+      "slug": "region-64-01",
+      "province": "64",
+      "regency": "01",
+      "name": "Kabupaten Paser",
+      "shortName": "Paser",
+      "type": "Regency",
+      "bbox": [
+        728.84,
+        407.26,
+        28.98,
+        42.64
+      ],
+      "island": 1,
+      "islandPixels": 4378
+    },
+    {
+      "id": 357,
+      "code": "64.02",
+      "slug": "region-64-02",
+      "province": "64",
+      "regency": "02",
+      "name": "Kabupaten Kutai Kartanegara",
+      "shortName": "Kutai Kartanegara",
+      "type": "Regency",
+      "bbox": [
+        717.47,
+        333.48,
+        70.8,
+        78.93
+      ],
+      "island": 1,
+      "islandPixels": 10557
+    },
+    {
+      "id": 358,
+      "code": "64.03",
+      "slug": "region-64-03",
+      "province": "64",
+      "regency": "03",
+      "name": "Kabupaten Berau",
+      "shortName": "Berau",
+      "type": "Regency",
+      "bbox": [
+        745.33,
+        302.82,
+        84.57,
+        46.8
+      ],
+      "island": 1,
+      "islandPixels": 8407
+    },
+    {
+      "id": 359,
+      "code": "64.07",
+      "slug": "region-64-07",
+      "province": "64",
+      "regency": "07",
+      "name": "Kabupaten Kutai Barat",
+      "shortName": "Kutai Barat",
+      "type": "Regency",
+      "bbox": [
+        717.26,
+        368.98,
+        38.35,
+        43.83
+      ],
+      "island": 1,
+      "islandPixels": 5564
+    },
+    {
+      "id": 360,
+      "code": "64.08",
+      "slug": "region-64-08",
+      "province": "64",
+      "regency": "08",
+      "name": "Kabupaten Kutai Timur",
+      "shortName": "Kutai Timur",
+      "type": "Regency",
+      "bbox": [
+        739.23,
+        323.53,
+        89.26,
+        54.52
+      ],
+      "island": 1,
+      "islandPixels": 12893
+    },
+    {
+      "id": 361,
+      "code": "64.09",
+      "slug": "region-64-09",
+      "province": "64",
+      "regency": "09",
+      "name": "Kabupaten Penajam Paser Utara",
+      "shortName": "Penajam Paser Utara",
+      "type": "Regency",
+      "bbox": [
+        750.04,
+        402.29,
+        18.06,
+        23.09
+      ],
+      "island": 1,
+      "islandPixels": 1294
+    },
+    {
+      "id": 362,
+      "code": "64.11",
+      "slug": "region-64-11",
+      "province": "64",
+      "regency": "11",
+      "name": "Kabupaten Mahakam Ulu",
+      "shortName": "Mahakam Ulu",
+      "type": "Regency",
+      "bbox": [
+        676.17,
+        333.73,
+        57.18,
+        53.13
+      ],
+      "island": 1,
+      "islandPixels": 7544
+    },
+    {
+      "id": 363,
+      "code": "64.71",
+      "slug": "region-64-71",
+      "province": "64",
+      "regency": "71",
+      "name": "Kota Balikpapan",
+      "shortName": "Balikpapan",
+      "type": "City",
+      "bbox": [
+        761.71,
+        408.65,
+        8.68,
+        7.93
+      ],
+      "island": 1,
+      "islandPixels": 206
+    },
+    {
+      "id": 364,
+      "code": "64.72",
+      "slug": "region-64-72",
+      "province": "64",
+      "regency": "72",
+      "name": "Kota Samarinda",
+      "shortName": "Samarinda",
+      "type": "City",
+      "bbox": [
+        771.31,
+        388.01,
+        7.22,
+        11.88
+      ],
+      "island": 1,
+      "islandPixels": 291
+    },
+    {
+      "id": 365,
+      "code": "64.74",
+      "slug": "region-64-74",
+      "province": "64",
+      "regency": "74",
+      "name": "Kota Bontang",
+      "shortName": "Bontang",
+      "type": "City",
+      "bbox": [
+        781.19,
+        372.63,
+        5.22,
+        5.45
+      ],
+      "island": 1,
+      "islandPixels": 60
+    },
+    {
+      "id": 366,
+      "code": "65.01",
+      "slug": "region-65-01",
+      "province": "65",
+      "regency": "01",
+      "name": "Kabupaten Bulungan",
+      "shortName": "Bulungan",
+      "type": "Regency",
+      "bbox": [
+        739.82,
+        272.62,
+        59.09,
+        44.17
+      ],
+      "island": 1,
+      "islandPixels": 5040
+    },
+    {
+      "id": 367,
+      "code": "65.02",
+      "slug": "region-65-02",
+      "province": "65",
+      "regency": "02",
+      "name": "Kabupaten Malinau",
+      "shortName": "Malinau",
+      "type": "Regency",
+      "bbox": [
+        697.76,
+        256.91,
+        65.87,
+        88.9
+      ],
+      "island": 1,
+      "islandPixels": 15913
+    },
+    {
+      "id": 368,
+      "code": "65.03",
+      "slug": "region-65-03",
+      "province": "65",
+      "regency": "03",
+      "name": "Kabupaten Nunukan",
+      "shortName": "Nunukan",
+      "type": "Regency",
+      "bbox": [
+        727.12,
+        248.48,
+        69.95,
+        29.59
+      ],
+      "island": 1,
+      "islandPixels": 5198
+    },
+    {
+      "id": 369,
+      "code": "65.04",
+      "slug": "region-65-04",
+      "province": "65",
+      "regency": "04",
+      "name": "Kabupaten Tana Tidung",
+      "shortName": "Tana Tidung",
+      "type": "Regency",
+      "bbox": [
+        760.12,
+        266.6,
+        34,
+        14.21
+      ],
+      "island": 1,
+      "islandPixels": 1061
+    },
+    {
+      "id": 370,
+      "code": "65.71",
+      "slug": "region-65-71",
+      "province": "65",
+      "regency": "71",
+      "name": "Kota Tarakan",
+      "shortName": "Tarakan",
+      "type": "City",
+      "bbox": [
+        784.92,
+        276.99,
+        4.55,
+        6.01
+      ],
+      "island": 93,
+      "islandPixels": 103
+    },
+    {
+      "id": 371,
+      "code": "71.01",
+      "slug": "region-71-01",
+      "province": "71",
+      "regency": "01",
+      "name": "Kabupaten Bolaang Mongondow",
+      "shortName": "Bolaang Mongondow",
+      "type": "Regency",
+      "bbox": [
+        965.77,
+        348.87,
+        23.71,
+        17.11
+      ],
+      "island": 4,
+      "islandPixels": 1342
+    },
+    {
+      "id": 372,
+      "code": "71.02",
+      "slug": "region-71-02",
+      "province": "71",
+      "regency": "02",
+      "name": "Kabupaten Minahasa",
+      "shortName": "Minahasa",
+      "type": "Regency",
+      "bbox": [
+        993.28,
+        335.4,
+        14.73,
+        13.23
+      ],
+      "island": 4,
+      "islandPixels": 467
+    },
+    {
+      "id": 373,
+      "code": "71.03",
+      "slug": "region-71-03",
+      "province": "71",
+      "regency": "03",
+      "name": "Kabupaten Kepulauan Sangihe",
+      "shortName": "Kepulauan Sangihe",
+      "type": "Regency",
+      "bbox": [
+        1015.51,
+        238.49,
+        13.68,
+        53.5
+      ],
+      "island": 67,
+      "islandPixels": 228
+    },
+    {
+      "id": 374,
+      "code": "71.04",
+      "slug": "region-71-04",
+      "province": "71",
+      "regency": "04",
+      "name": "Kabupaten Kepulauan Talaud",
+      "shortName": "Kepulauan Talaud",
+      "type": "Regency",
+      "bbox": [
+        1052.71,
+        214.28,
+        17.35,
+        57.08
+      ],
+      "island": 56,
+      "islandPixels": 328
+    },
+    {
+      "id": 375,
+      "code": "71.05",
+      "slug": "region-71-05",
+      "province": "71",
+      "regency": "05",
+      "name": "Kabupaten Minahasa Selatan",
+      "shortName": "Minahasa Selatan",
+      "type": "Regency",
+      "bbox": [
+        985.37,
+        337.98,
+        13.66,
+        18.21
+      ],
+      "island": 4,
+      "islandPixels": 590
+    },
+    {
+      "id": 376,
+      "code": "71.06",
+      "slug": "region-71-06",
+      "province": "71",
+      "regency": "06",
+      "name": "Kabupaten Minahasa Utara",
+      "shortName": "Minahasa Utara",
+      "type": "Regency",
+      "bbox": [
+        998.19,
+        322.95,
+        13.52,
+        17.78
+      ],
+      "island": 4,
+      "islandPixels": 370
+    },
+    {
+      "id": 377,
+      "code": "71.07",
+      "slug": "region-71-07",
+      "province": "71",
+      "regency": "07",
+      "name": "Kabupaten Minahasa Tenggara",
+      "shortName": "Minahasa Tenggara",
+      "type": "Regency",
+      "bbox": [
+        992.83,
+        345.21,
+        11.86,
+        8.62
+      ],
+      "island": 4,
+      "islandPixels": 304
+    },
+    {
+      "id": 378,
+      "code": "71.08",
+      "slug": "region-71-08",
+      "province": "71",
+      "regency": "08",
+      "name": "Kabupaten Bolaang Mongondow Utara",
+      "shortName": "Bolaang Mongondow Utara",
+      "type": "Regency",
+      "bbox": [
+        950.13,
+        347.8,
+        18.81,
+        14.34
+      ],
+      "island": 4,
+      "islandPixels": 676
+    },
+    {
+      "id": 379,
+      "code": "71.09",
+      "slug": "region-71-09",
+      "province": "71",
+      "regency": "09",
+      "name": "Kabupaten Kepulauan Siau Tagulandang Biaro",
+      "shortName": "Kepulauan Siau Tagulandang Biaro",
+      "type": "Regency",
+      "bbox": [
+        1010.84,
+        295.65,
+        9.78,
+        21.9
+      ],
+      "island": 146,
+      "islandPixels": 49
+    },
+    {
+      "id": 380,
+      "code": "71.10",
+      "slug": "region-71-10",
+      "province": "71",
+      "regency": "10",
+      "name": "Kabupaten Bolaang Mongondow Timur",
+      "shortName": "Bolaang Mongondow Timur",
+      "type": "Regency",
+      "bbox": [
+        986.48,
+        350.45,
+        10.86,
+        15.09
+      ],
+      "island": 4,
+      "islandPixels": 349
+    },
+    {
+      "id": 381,
+      "code": "71.11",
+      "slug": "region-71-11",
+      "province": "71",
+      "regency": "11",
+      "name": "Kabupaten Bolaang Mongondow Selatan",
+      "shortName": "Bolaang Mongondow Selatan",
+      "type": "Regency",
+      "bbox": [
+        961.02,
+        360.55,
+        29.62,
+        9.54
+      ],
+      "island": 4,
+      "islandPixels": 727
+    },
+    {
+      "id": 382,
+      "code": "71.71",
+      "slug": "region-71-71",
+      "province": "71",
+      "regency": "71",
+      "name": "Kota Manado",
+      "shortName": "Manado",
+      "type": "City",
+      "bbox": [
+        996.72,
+        329.99,
+        7.46,
+        6.53
+      ],
+      "island": 4,
+      "islandPixels": 61
+    },
+    {
+      "id": 383,
+      "code": "71.72",
+      "slug": "region-71-72",
+      "province": "71",
+      "regency": "72",
+      "name": "Kota Bitung",
+      "shortName": "Bitung",
+      "type": "City",
+      "bbox": [
+        1007.09,
+        331.34,
+        7.77,
+        6.39
+      ],
+      "island": 4,
+      "islandPixels": 111
+    },
+    {
+      "id": 384,
+      "code": "71.73",
+      "slug": "region-71-73",
+      "province": "71",
+      "regency": "73",
+      "name": "Kota Tomohon",
+      "shortName": "Tomohon",
+      "type": "City",
+      "bbox": [
+        998.19,
+        337.21,
+        5.26,
+        4.8
+      ],
+      "island": 4,
+      "islandPixels": 69
+    },
+    {
+      "id": 385,
+      "code": "71.74",
+      "slug": "region-71-74",
+      "province": "71",
+      "regency": "74",
+      "name": "Kota Kotamobagu",
+      "shortName": "Kotamobagu",
+      "type": "City",
+      "bbox": [
+        984.04,
+        355.83,
+        3.75,
+        3.74
+      ],
+      "island": 4,
+      "islandPixels": 46
+    },
+    {
+      "id": 386,
+      "code": "72.01",
+      "slug": "region-72-01",
+      "province": "72",
+      "regency": "01",
+      "name": "Kabupaten Banggai",
+      "shortName": "Banggai",
+      "type": "Regency",
+      "bbox": [
+        913.09,
+        391.21,
+        47.52,
+        35.41
+      ],
+      "island": 4,
+      "islandPixels": 3360
+    },
+    {
+      "id": 387,
+      "code": "72.02",
+      "slug": "region-72-02",
+      "province": "72",
+      "regency": "02",
+      "name": "Kabupaten Poso",
+      "shortName": "Poso",
+      "type": "Regency",
+      "bbox": [
+        861.01,
+        411.45,
+        25.63,
+        33.49
+      ],
+      "island": 4,
+      "islandPixels": 3086
+    },
+    {
+      "id": 388,
+      "code": "72.03",
+      "slug": "region-72-03",
+      "province": "72",
+      "regency": "03",
+      "name": "Kabupaten Donggala",
+      "shortName": "Donggala",
+      "type": "Regency",
+      "bbox": [
+        841.43,
+        356.54,
+        22.95,
+        65.06
+      ],
+      "island": 4,
+      "islandPixels": 2092
+    },
+    {
+      "id": 389,
+      "code": "72.04",
+      "slug": "region-72-04",
+      "province": "72",
+      "regency": "04",
+      "name": "Kabupaten Toli-Toli",
+      "shortName": "Toli-Toli",
+      "type": "Regency",
+      "bbox": [
+        862.42,
+        338.12,
+        30.78,
+        23.24
+      ],
+      "island": 4,
+      "islandPixels": 1498
+    },
+    {
+      "id": 390,
+      "code": "72.05",
+      "slug": "region-72-05",
+      "province": "72",
+      "regency": "05",
+      "name": "Kabupaten Buol",
+      "shortName": "Buol",
+      "type": "Regency",
+      "bbox": [
+        884.39,
+        339.92,
+        38.87,
+        18.75
+      ],
+      "island": 4,
+      "islandPixels": 1515
+    },
+    {
+      "id": 391,
+      "code": "72.06",
+      "slug": "region-72-06",
+      "province": "72",
+      "regency": "06",
+      "name": "Kabupaten Morowali",
+      "shortName": "Morowali",
+      "type": "Regency",
+      "bbox": [
+        900.87,
+        442.22,
+        51.54,
+        44.04
+      ],
+      "island": 4,
+      "islandPixels": 1757
+    },
+    {
+      "id": 392,
+      "code": "72.07",
+      "slug": "region-72-07",
+      "province": "72",
+      "regency": "07",
+      "name": "Kabupaten Banggai Kepulauan",
+      "shortName": "Banggai Kepulauan",
+      "type": "Regency",
+      "bbox": [
+        939.34,
+        412.57,
+        24.24,
+        17.38
+      ],
+      "island": 29,
+      "islandPixels": 945
+    },
+    {
+      "id": 393,
+      "code": "72.08",
+      "slug": "region-72-08",
+      "province": "72",
+      "regency": "08",
+      "name": "Kabupaten Parigi Moutong",
+      "shortName": "Parigi Moutong",
+      "type": "Regency",
+      "bbox": [
+        855.38,
+        357.7,
+        42.94,
+        56.03
+      ],
+      "island": 4,
+      "islandPixels": 2361
+    },
+    {
+      "id": 394,
+      "code": "72.09",
+      "slug": "region-72-09",
+      "province": "72",
+      "regency": "09",
+      "name": "Kabupaten Tojo Una Una",
+      "shortName": "Tojo Una Una",
+      "type": "Regency",
+      "bbox": [
+        884.58,
+        382.31,
+        45.68,
+        45.18
+      ],
+      "island": 4,
+      "islandPixels": 2016
+    },
+    {
+      "id": 395,
+      "code": "72.10",
+      "slug": "region-72-10",
+      "province": "72",
+      "regency": "10",
+      "name": "Kabupaten Sigi",
+      "shortName": "Sigi",
+      "type": "Regency",
+      "bbox": [
+        847.92,
+        404.03,
+        21.38,
+        35.41
+      ],
+      "island": 4,
+      "islandPixels": 2129
+    },
+    {
+      "id": 396,
+      "code": "72.11",
+      "slug": "region-72-11",
+      "province": "72",
+      "regency": "11",
+      "name": "Kabupaten Banggai Laut",
+      "shortName": "Banggai Laut",
+      "type": "Regency",
+      "bbox": [
+        948.44,
+        421.5,
+        33.5,
+        23.31
+      ],
+      "island": 92,
+      "islandPixels": 108
+    },
+    {
+      "id": 397,
+      "code": "72.12",
+      "slug": "region-72-12",
+      "province": "72",
+      "regency": "12",
+      "name": "Kabupaten Morowali Utara",
+      "shortName": "Morowali Utara",
+      "type": "Regency",
+      "bbox": [
+        882.52,
+        417.96,
+        36.68,
+        31.99
+      ],
+      "island": 4,
+      "islandPixels": 3530
+    },
+    {
+      "id": 398,
+      "code": "72.71",
+      "slug": "region-72-71",
+      "province": "72",
+      "regency": "71",
+      "name": "Kota Palu",
+      "shortName": "Palu",
+      "type": "City",
+      "bbox": [
+        851.2,
+        397.95,
+        8.43,
+        8.75
+      ],
+      "island": 4,
+      "islandPixels": 151
+    },
+    {
+      "id": 399,
+      "code": "73.01",
+      "slug": "region-73-01",
+      "province": "73",
+      "regency": "01",
+      "name": "Kabupaten Kepulauan Selayar",
+      "shortName": "Kepulauan Selayar",
+      "type": "Regency",
+      "bbox": [
+        866.61,
+        548.25,
+        57.44,
+        51.9
+      ],
+      "island": 62,
+      "islandPixels": 261
+    },
+    {
+      "id": 400,
+      "code": "73.02",
+      "slug": "region-73-02",
+      "province": "73",
+      "regency": "02",
+      "name": "Kabupaten Bulukumba",
+      "shortName": "Bulukumba",
+      "type": "Regency",
+      "bbox": [
+        857.03,
+        534.88,
+        15.34,
+        11.07
+      ],
+      "island": 4,
+      "islandPixels": 481
+    },
+    {
+      "id": 401,
+      "code": "73.03",
+      "slug": "region-73-03",
+      "province": "73",
+      "regency": "03",
+      "name": "Kabupaten Bantaeng",
+      "shortName": "Bantaeng",
+      "type": "Regency",
+      "bbox": [
+        854.05,
+        536.9,
+        7.33,
+        6.91
+      ],
+      "island": 4,
+      "islandPixels": 160
+    },
+    {
+      "id": 402,
+      "code": "73.04",
+      "slug": "region-73-04",
+      "province": "73",
+      "regency": "04",
+      "name": "Kabupaten Jeneponto",
+      "shortName": "Jeneponto",
+      "type": "Regency",
+      "bbox": [
+        843.17,
+        537.72,
+        13.5,
+        9.59
+      ],
+      "island": 4,
+      "islandPixels": 322
+    },
+    {
+      "id": 403,
+      "code": "73.05",
+      "slug": "region-73-05",
+      "province": "73",
+      "regency": "05",
+      "name": "Kabupaten Takalar",
+      "shortName": "Takalar",
+      "type": "Regency",
+      "bbox": [
+        834.43,
+        532.65,
+        13.49,
+        11.75
+      ],
+      "island": 4,
+      "islandPixels": 208
+    },
+    {
+      "id": 404,
+      "code": "73.06",
+      "slug": "region-73-06",
+      "province": "73",
+      "regency": "06",
+      "name": "Kabupaten Gowa",
+      "shortName": "Gowa",
+      "type": "Regency",
+      "bbox": [
+        839.56,
+        529.09,
+        19.76,
+        14.18
+      ],
+      "island": 4,
+      "islandPixels": 742
+    },
+    {
+      "id": 405,
+      "code": "73.07",
+      "slug": "region-73-07",
+      "province": "73",
+      "regency": "07",
+      "name": "Kabupaten Sinjai",
+      "shortName": "Sinjai",
+      "type": "Regency",
+      "bbox": [
+        856.27,
+        527.58,
+        14.73,
+        9.37
+      ],
+      "island": 4,
+      "islandPixels": 354
+    },
+    {
+      "id": 406,
+      "code": "73.08",
+      "slug": "region-73-08",
+      "province": "73",
+      "regency": "08",
+      "name": "Kabupaten Bone",
+      "shortName": "Bone",
+      "type": "Regency",
+      "bbox": [
+        849.39,
+        503.44,
+        22.52,
+        27.12
+      ],
+      "island": 4,
+      "islandPixels": 1874
+    },
+    {
+      "id": 407,
+      "code": "73.09",
+      "slug": "region-73-09",
+      "province": "73",
+      "regency": "09",
+      "name": "Kabupaten Maros",
+      "shortName": "Maros",
+      "type": "Regency",
+      "bbox": [
+        842.61,
+        518.11,
+        14.96,
+        14.58
+      ],
+      "island": 4,
+      "islandPixels": 591
+    },
+    {
+      "id": 408,
+      "code": "73.10",
+      "slug": "region-73-10",
+      "province": "73",
+      "regency": "10",
+      "name": "Kabupaten Pangkajene dan Kepulauan",
+      "shortName": "Pangkajene dan Kepulauan",
+      "type": "Regency",
+      "bbox": [
+        770.85,
+        513.32,
+        81.93,
+        94.62
+      ],
+      "island": 4,
+      "islandPixels": 326
+    },
+    {
+      "id": 409,
+      "code": "73.11",
+      "slug": "region-73-11",
+      "province": "73",
+      "regency": "11",
+      "name": "Kabupaten Barru",
+      "shortName": "Barru",
+      "type": "Regency",
+      "bbox": [
+        845.67,
+        498.87,
+        7.54,
+        21.66
+      ],
+      "island": 4,
+      "islandPixels": 495
+    },
+    {
+      "id": 410,
+      "code": "73.12",
+      "slug": "region-73-12",
+      "province": "73",
+      "regency": "12",
+      "name": "Kabupaten Soppeng",
+      "shortName": "Soppeng",
+      "type": "Regency",
+      "bbox": [
+        849.69,
+        499.81,
+        11.54,
+        13.19
+      ],
+      "island": 4,
+      "islandPixels": 566
+    },
+    {
+      "id": 411,
+      "code": "73.13",
+      "slug": "region-73-13",
+      "province": "73",
+      "regency": "13",
+      "name": "Kabupaten Wajo",
+      "shortName": "Wajo",
+      "type": "Regency",
+      "bbox": [
+        854.87,
+        486.39,
+        16.54,
+        18.99
+      ],
+      "island": 4,
+      "islandPixels": 1023
+    },
+    {
+      "id": 412,
+      "code": "73.14",
+      "slug": "region-73-14",
+      "province": "73",
+      "regency": "14",
+      "name": "Kabupaten Sidenreng Rappang",
+      "shortName": "Sidenreng Rappang",
+      "type": "Regency",
+      "bbox": [
+        848.31,
+        481.76,
+        19.84,
+        19.02
+      ],
+      "island": 4,
+      "islandPixels": 790
+    },
+    {
+      "id": 413,
+      "code": "73.15",
+      "slug": "region-73-15",
+      "province": "73",
+      "regency": "15",
+      "name": "Kabupaten Pinrang",
+      "shortName": "Pinrang",
+      "type": "Regency",
+      "bbox": [
+        838.6,
+        475.31,
+        13.94,
+        45.3
+      ],
+      "island": 4,
+      "islandPixels": 777
+    },
+    {
+      "id": 414,
+      "code": "73.16",
+      "slug": "region-73-16",
+      "province": "73",
+      "regency": "16",
+      "name": "Kabupaten Enrekang",
+      "shortName": "Enrekang",
+      "type": "Regency",
+      "bbox": [
+        849.08,
+        474.37,
+        12.26,
+        17.28
+      ],
+      "island": 4,
+      "islandPixels": 747
+    },
+    {
+      "id": 415,
+      "code": "73.17",
+      "slug": "region-73-17",
+      "province": "73",
+      "regency": "17",
+      "name": "Kabupaten Luwu",
+      "shortName": "Luwu",
+      "type": "Regency",
+      "bbox": [
+        855,
+        457.39,
+        15.8,
+        29.67
+      ],
+      "island": 4,
+      "islandPixels": 1191
+    },
+    {
+      "id": 416,
+      "code": "73.18",
+      "slug": "region-73-18",
+      "province": "73",
+      "regency": "18",
+      "name": "Kabupaten Tana Toraja",
+      "shortName": "Tana Toraja",
+      "type": "Regency",
+      "bbox": [
+        839.74,
+        459.64,
+        19.95,
+        19.22
+      ],
+      "island": 4,
+      "islandPixels": 834
+    },
+    {
+      "id": 417,
+      "code": "73.22",
+      "slug": "region-73-22",
+      "province": "73",
+      "regency": "22",
+      "name": "Kabupaten Luwu Utara",
+      "shortName": "Luwu Utara",
+      "type": "Regency",
+      "bbox": [
+        848.81,
+        436.26,
+        28.94,
+        28.61
+      ],
+      "island": 4,
+      "islandPixels": 3040
+    },
+    {
+      "id": 418,
+      "code": "73.24",
+      "slug": "region-73-24",
+      "province": "73",
+      "regency": "24",
+      "name": "Kabupaten Luwu Timur",
+      "shortName": "Luwu Timur",
+      "type": "Regency",
+      "bbox": [
+        872.26,
+        438.35,
+        38.82,
+        29.5
+      ],
+      "island": 4,
+      "islandPixels": 2758
+    },
+    {
+      "id": 419,
+      "code": "73.26",
+      "slug": "region-73-26",
+      "province": "73",
+      "regency": "26",
+      "name": "Kabupaten Toraja Utara",
+      "shortName": "Toraja Utara",
+      "type": "Regency",
+      "bbox": [
+        848.74,
+        455.13,
+        12.19,
+        17.61
+      ],
+      "island": 4,
+      "islandPixels": 526
+    },
+    {
+      "id": 420,
+      "code": "73.71",
+      "slug": "region-73-71",
+      "province": "73",
+      "regency": "71",
+      "name": "Kota Makassar",
+      "shortName": "Makassar",
+      "type": "City",
+      "bbox": [
+        831.01,
+        525.7,
+        13.86,
+        7.59
+      ],
+      "island": 4,
+      "islandPixels": 75
+    },
+    {
+      "id": 421,
+      "code": "73.72",
+      "slug": "region-73-72",
+      "province": "73",
+      "regency": "72",
+      "name": "Kota Parepare",
+      "shortName": "Parepare",
+      "type": "City",
+      "bbox": [
+        847.05,
+        495.72,
+        3.08,
+        3.52
+      ],
+      "island": 4,
+      "islandPixels": 37
+    },
+    {
+      "id": 422,
+      "code": "73.73",
+      "slug": "region-73-73",
+      "province": "73",
+      "regency": "73",
+      "name": "Kota Palopo",
+      "shortName": "Palopo",
+      "type": "City",
+      "bbox": [
+        859.84,
+        463.84,
+        5.32,
+        5.68
+      ],
+      "island": 4,
+      "islandPixels": 111
+    },
+    {
+      "id": 423,
+      "code": "74.01",
+      "slug": "region-74-01",
+      "province": "74",
+      "regency": "01",
+      "name": "Kabupaten Kolaka",
+      "shortName": "Kolaka",
+      "type": "Regency",
+      "bbox": [
+        890.96,
+        485.9,
+        20.95,
+        29.15
+      ],
+      "island": 4,
+      "islandPixels": 1192
+    },
+    {
+      "id": 424,
+      "code": "74.02",
+      "slug": "region-74-02",
+      "province": "74",
+      "regency": "02",
+      "name": "Kabupaten Konawe",
+      "shortName": "Konawe",
+      "type": "Regency",
+      "bbox": [
+        898.57,
+        464.2,
+        43.2,
+        36.52
+      ],
+      "island": 4,
+      "islandPixels": 2193
+    },
+    {
+      "id": 425,
+      "code": "74.03",
+      "slug": "region-74-03",
+      "province": "74",
+      "regency": "03",
+      "name": "Kabupaten Muna",
+      "shortName": "Muna",
+      "type": "Regency",
+      "bbox": [
+        925.43,
+        512.1,
+        19.46,
+        21.27
+      ],
+      "island": 24,
+      "islandPixels": 573
+    },
+    {
+      "id": 426,
+      "code": "74.04",
+      "slug": "region-74-04",
+      "province": "74",
+      "regency": "04",
+      "name": "Kabupaten Buton",
+      "shortName": "Buton",
+      "type": "Regency",
+      "bbox": [
+        937.57,
+        528.39,
+        16.09,
+        17.31
+      ],
+      "island": 18,
+      "islandPixels": 682
+    },
+    {
+      "id": 427,
+      "code": "74.05",
+      "slug": "region-74-05",
+      "province": "74",
+      "regency": "05",
+      "name": "Kabupaten Konawe Selatan",
+      "shortName": "Konawe Selatan",
+      "type": "Regency",
+      "bbox": [
+        913.99,
+        496.4,
+        30.42,
+        16.35
+      ],
+      "island": 4,
+      "islandPixels": 1728
+    },
+    {
+      "id": 428,
+      "code": "74.06",
+      "slug": "region-74-06",
+      "province": "74",
+      "regency": "06",
+      "name": "Kabupaten Bombana",
+      "shortName": "Bombana",
+      "type": "Regency",
+      "bbox": [
+        901.71,
+        508.03,
+        20.28,
+        31.07
+      ],
+      "island": 4,
+      "islandPixels": 1025
+    },
+    {
+      "id": 429,
+      "code": "74.07",
+      "slug": "region-74-07",
+      "province": "74",
+      "regency": "07",
+      "name": "Kabupaten Wakatobi",
+      "shortName": "Wakatobi",
+      "type": "Regency",
+      "bbox": [
+        960.72,
+        533.66,
+        34.09,
+        26.25
+      ],
+      "island": 126,
+      "islandPixels": 64
+    },
+    {
+      "id": 430,
+      "code": "74.08",
+      "slug": "region-74-08",
+      "province": "74",
+      "regency": "08",
+      "name": "Kabupaten Kolaka Utara",
+      "shortName": "Kolaka Utara",
+      "type": "Regency",
+      "bbox": [
+        883.93,
+        460.65,
+        17.05,
+        28.72
+      ],
+      "island": 4,
+      "islandPixels": 1205
+    },
+    {
+      "id": 431,
+      "code": "74.09",
+      "slug": "region-74-09",
+      "province": "74",
+      "regency": "09",
+      "name": "Kabupaten Konawe Utara",
+      "shortName": "Konawe Utara",
+      "type": "Regency",
+      "bbox": [
+        904.07,
+        468.52,
+        27.91,
+        24.53
+      ],
+      "island": 4,
+      "islandPixels": 1694
+    },
+    {
+      "id": 432,
+      "code": "74.10",
+      "slug": "region-74-10",
+      "province": "74",
+      "regency": "10",
+      "name": "Kabupaten Buton Utara",
+      "shortName": "Buton Utara",
+      "type": "Regency",
+      "bbox": [
+        942.07,
+        507.72,
+        11.28,
+        23.04
+      ],
+      "island": 18,
+      "islandPixels": 695
+    },
+    {
+      "id": 433,
+      "code": "74.11",
+      "slug": "region-74-11",
+      "province": "74",
+      "regency": "11",
+      "name": "Kabupaten Kolaka Timur",
+      "shortName": "Kolaka Timur",
+      "type": "Regency",
+      "bbox": [
+        891.5,
+        473.99,
+        26.83,
+        35.18
+      ],
+      "island": 4,
+      "islandPixels": 1633
+    },
+    {
+      "id": 434,
+      "code": "74.12",
+      "slug": "region-74-12",
+      "province": "74",
+      "regency": "12",
+      "name": "Kabupaten Konawe Kepulauan",
+      "shortName": "Konawe Kepulauan",
+      "type": "Regency",
+      "bbox": [
+        945.16,
+        496.24,
+        9.54,
+        8.35
+      ],
+      "island": 60,
+      "islandPixels": 290
+    },
+    {
+      "id": 435,
+      "code": "74.13",
+      "slug": "region-74-13",
+      "province": "74",
+      "regency": "13",
+      "name": "Kabupaten Muna Barat",
+      "shortName": "Muna Barat",
+      "type": "Regency",
+      "bbox": [
+        922.21,
+        513.77,
+        14.74,
+        12.71
+      ],
+      "island": 24,
+      "islandPixels": 316
+    },
+    {
+      "id": 436,
+      "code": "74.14",
+      "slug": "region-74-14",
+      "province": "74",
+      "regency": "14",
+      "name": "Kabupaten Buton Tengah",
+      "shortName": "Buton Tengah",
+      "type": "Regency",
+      "bbox": [
+        915.49,
+        530.64,
+        21.08,
+        11.26
+      ],
+      "island": 24,
+      "islandPixels": 305
+    },
+    {
+      "id": 437,
+      "code": "74.15",
+      "slug": "region-74-15",
+      "province": "74",
+      "regency": "15",
+      "name": "Kabupaten Buton Selatan",
+      "shortName": "Buton Selatan",
+      "type": "Regency",
+      "bbox": [
+        930.96,
+        540.6,
+        10.84,
+        21.66
+      ],
+      "island": 18,
+      "islandPixels": 174
+    },
+    {
+      "id": 438,
+      "code": "74.71",
+      "slug": "region-74-71",
+      "province": "74",
+      "regency": "71",
+      "name": "Kota Kendari",
+      "shortName": "Kendari",
+      "type": "City",
+      "bbox": [
+        930.57,
+        493.98,
+        6.16,
+        5.61
+      ],
+      "island": 4,
+      "islandPixels": 106
+    },
+    {
+      "id": 439,
+      "code": "74.72",
+      "slug": "region-74-72",
+      "province": "74",
+      "regency": "72",
+      "name": "Kota Bau Bau",
+      "shortName": "Bau Bau",
+      "type": "City",
+      "bbox": [
+        933.91,
+        535.55,
+        6.33,
+        6.78
+      ],
+      "island": 18,
+      "islandPixels": 122
+    },
+    {
+      "id": 440,
+      "code": "75.01",
+      "slug": "region-75-01",
+      "province": "75",
+      "regency": "01",
+      "name": "Kabupaten Gorontalo",
+      "shortName": "Gorontalo",
+      "type": "Regency",
+      "bbox": [
+        924.71,
+        351.27,
+        24.7,
+        13.47
+      ],
+      "island": 4,
+      "islandPixels": 878
+    },
+    {
+      "id": 441,
+      "code": "75.02",
+      "slug": "region-75-02",
+      "province": "75",
+      "regency": "02",
+      "name": "Kabupaten Boalemo",
+      "shortName": "Boalemo",
+      "type": "Regency",
+      "bbox": [
+        920.45,
+        351.72,
+        16.39,
+        15.02
+      ],
+      "island": 4,
+      "islandPixels": 745
+    },
+    {
+      "id": 442,
+      "code": "75.03",
+      "slug": "region-75-03",
+      "province": "75",
+      "regency": "03",
+      "name": "Kabupaten Bone Bolango",
+      "shortName": "Bone Bolango",
+      "type": "Regency",
+      "bbox": [
+        948.69,
+        354.89,
+        14.66,
+        14.77
+      ],
+      "island": 4,
+      "islandPixels": 778
+    },
+    {
+      "id": 443,
+      "code": "75.04",
+      "slug": "region-75-04",
+      "province": "75",
+      "regency": "04",
+      "name": "Kabupaten Pohuwato",
+      "shortName": "Pohuwato",
+      "type": "Regency",
+      "bbox": [
+        892.69,
+        349.37,
+        35.12,
+        18.57
+      ],
+      "island": 4,
+      "islandPixels": 1782
+    },
+    {
+      "id": 444,
+      "code": "75.05",
+      "slug": "region-75-05",
+      "province": "75",
+      "regency": "05",
+      "name": "Kabupaten Gorontalo Utara",
+      "shortName": "Gorontalo Utara",
+      "type": "Regency",
+      "bbox": [
+        916.95,
+        347.54,
+        38.19,
+        10.74
+      ],
+      "island": 4,
+      "islandPixels": 691
+    },
+    {
+      "id": 445,
+      "code": "75.71",
+      "slug": "region-75-71",
+      "province": "75",
+      "regency": "71",
+      "name": "Kota Gorontalo",
+      "shortName": "Gorontalo",
+      "type": "City",
+      "bbox": [
+        946.88,
+        361.28,
+        3.1,
+        3.27
+      ],
+      "island": 4,
+      "islandPixels": 28
+    },
+    {
+      "id": 446,
+      "code": "76.01",
+      "slug": "region-76-01",
+      "province": "76",
+      "regency": "01",
+      "name": "Kabupaten Pasangkayu",
+      "shortName": "Pasangkayu",
+      "type": "Regency",
+      "bbox": [
+        837.14,
+        403.83,
+        17.43,
+        29.29
+      ],
+      "island": 4,
+      "islandPixels": 1189
+    },
+    {
+      "id": 447,
+      "code": "76.02",
+      "slug": "region-76-02",
+      "province": "76",
+      "regency": "02",
+      "name": "Kabupaten Mamuju",
+      "shortName": "Mamuju",
+      "type": "Regency",
+      "bbox": [
+        771.53,
+        435.83,
+        79.82,
+        30.38
+      ],
+      "island": 4,
+      "islandPixels": 2012
+    },
+    {
+      "id": 448,
+      "code": "76.03",
+      "slug": "region-76-03",
+      "province": "76",
+      "regency": "03",
+      "name": "Kabupaten Mamasa",
+      "shortName": "Mamasa",
+      "type": "Regency",
+      "bbox": [
+        829.21,
+        457.11,
+        18.43,
+        20.26
+      ],
+      "island": 4,
+      "islandPixels": 1236
+    },
+    {
+      "id": 449,
+      "code": "76.04",
+      "slug": "region-76-04",
+      "province": "76",
+      "regency": "04",
+      "name": "Kabupaten Polewali Mandar",
+      "shortName": "Polewali Mandar",
+      "type": "Regency",
+      "bbox": [
+        825.89,
+        469.5,
+        17.5,
+        13.6
+      ],
+      "island": 4,
+      "islandPixels": 840
+    },
+    {
+      "id": 450,
+      "code": "76.05",
+      "slug": "region-76-05",
+      "province": "76",
+      "regency": "05",
+      "name": "Kabupaten Majene",
+      "shortName": "Majene",
+      "type": "Regency",
+      "bbox": [
+        822.18,
+        464.83,
+        9.08,
+        19.37
+      ],
+      "island": 4,
+      "islandPixels": 376
+    },
+    {
+      "id": 451,
+      "code": "76.06",
+      "slug": "region-76-06",
+      "province": "76",
+      "regency": "06",
+      "name": "Kabupaten Mamuju Tengah",
+      "shortName": "Mamuju Tengah",
+      "type": "Regency",
+      "bbox": [
+        832.63,
+        429.79,
+        22.05,
+        17.28
+      ],
+      "island": 4,
+      "islandPixels": 1121
+    },
+    {
+      "id": 452,
+      "code": "81.01",
+      "slug": "region-81-01",
+      "province": "81",
+      "regency": "01",
+      "name": "Kabupaten Maluku Tengah",
+      "shortName": "Maluku Tengah",
+      "type": "Regency",
+      "bbox": [
+        1091.92,
+        459.24,
+        71.15,
+        126
+      ],
+      "island": 7,
+      "islandPixels": 2970
+    },
+    {
+      "id": 453,
+      "code": "81.02",
+      "slug": "region-81-02",
+      "province": "81",
+      "regency": "02",
+      "name": "Kabupaten Maluku Tenggara",
+      "shortName": "Maluku Tenggara",
+      "type": "Regency",
+      "bbox": [
+        1225.63,
+        534.48,
+        22.59,
+        22.61
+      ],
+      "island": 68,
+      "islandPixels": 221
+    },
+    {
+      "id": 454,
+      "code": "81.03",
+      "slug": "region-81-03",
+      "province": "81",
+      "regency": "03",
+      "name": "Kabupaten Kepulauan Tanimbar",
+      "shortName": "Kepulauan Tanimbar",
+      "type": "Regency",
+      "bbox": [
+        1055.06,
+        574.64,
+        158.17,
+        50.62
+      ],
+      "island": 22,
+      "islandPixels": 1342
+    },
+    {
+      "id": 455,
+      "code": "81.04",
+      "slug": "region-81-04",
+      "province": "81",
+      "regency": "04",
+      "name": "Kabupaten Buru",
+      "shortName": "Buru",
+      "type": "Regency",
+      "bbox": [
+        1038.59,
+        469.01,
+        34.59,
+        18.18
+      ],
+      "island": 14,
+      "islandPixels": 2005
+    },
+    {
+      "id": 456,
+      "code": "81.05",
+      "slug": "region-81-05",
+      "province": "81",
+      "regency": "05",
+      "name": "Kabupaten Seram Bagian Timur",
+      "shortName": "Seram Bagian Timur",
+      "type": "Regency",
+      "bbox": [
+        1149.63,
+        466.51,
+        59.44,
+        53.65
+      ],
+      "island": 7,
+      "islandPixels": 2256
+    },
+    {
+      "id": 457,
+      "code": "81.06",
+      "slug": "region-81-06",
+      "province": "81",
+      "regency": "06",
+      "name": "Kabupaten Seram Bagian Barat",
+      "shortName": "Seram Bagian Barat",
+      "type": "Regency",
+      "bbox": [
+        1079.13,
+        462.44,
+        40.57,
+        81.22
+      ],
+      "island": 7,
+      "islandPixels": 1884
+    },
+    {
+      "id": 458,
+      "code": "81.07",
+      "slug": "region-81-07",
+      "province": "81",
+      "regency": "07",
+      "name": "Kabupaten Kepulauan Aru",
+      "shortName": "Kepulauan Aru",
+      "type": "Regency",
+      "bbox": [
+        1273.64,
+        536.06,
+        25.31,
+        52.4
+      ],
+      "island": 28,
+      "islandPixels": 980
+    },
+    {
+      "id": 459,
+      "code": "81.08",
+      "slug": "region-81-08",
+      "province": "81",
+      "regency": "08",
+      "name": "Kabupaten Maluku Barat Daya",
+      "shortName": "Maluku Barat Daya",
+      "type": "Regency",
+      "bbox": [
+        1027.49,
+        587.35,
+        129.16,
+        37.86
+      ],
+      "island": 26,
+      "islandPixels": 1074
+    },
+    {
+      "id": 460,
+      "code": "81.09",
+      "slug": "region-81-09",
+      "province": "81",
+      "regency": "09",
+      "name": "Kabupaten Buru Selatan",
+      "shortName": "Buru Selatan",
+      "type": "Regency",
+      "bbox": [
+        1035.55,
+        470.65,
+        36.89,
+        23.43
+      ],
+      "island": 14,
+      "islandPixels": 1472
+    },
+    {
+      "id": 461,
+      "code": "81.71",
+      "slug": "region-81-71",
+      "province": "81",
+      "regency": "71",
+      "name": "Kota Ambon",
+      "shortName": "Ambon",
+      "type": "City",
+      "bbox": [
+        1096.75,
+        484.35,
+        6.94,
+        6.46
+      ],
+      "island": 58,
+      "islandPixels": 100
+    },
+    {
+      "id": 462,
+      "code": "81.72",
+      "slug": "region-81-72",
+      "province": "81",
+      "regency": "72",
+      "name": "Kota Tual",
+      "shortName": "Tual",
+      "type": "City",
+      "bbox": [
+        1210.82,
+        529.82,
+        26.32,
+        19.29
+      ],
+      "island": 163,
+      "islandPixels": 39
+    },
+    {
+      "id": 463,
+      "code": "82.01",
+      "slug": "region-82-01",
+      "province": "82",
+      "regency": "01",
+      "name": "Kabupaten Halmahera Barat",
+      "shortName": "Halmahera Barat",
+      "type": "Regency",
+      "bbox": [
+        1076.97,
+        320.51,
+        11.63,
+        35.89
+      ],
+      "island": 6,
+      "islandPixels": 903
+    },
+    {
+      "id": 464,
+      "code": "82.02",
+      "slug": "region-82-02",
+      "province": "82",
+      "regency": "02",
+      "name": "Kabupaten Halmahera Tengah",
+      "shortName": "Halmahera Tengah",
+      "type": "Regency",
+      "bbox": [
+        1087.95,
+        359.31,
+        63.68,
+        25.73
+      ],
+      "island": 6,
+      "islandPixels": 837
+    },
+    {
+      "id": 465,
+      "code": "82.03",
+      "slug": "region-82-03",
+      "province": "82",
+      "regency": "03",
+      "name": "Kabupaten Halmahera Utara",
+      "shortName": "Halmahera Utara",
+      "type": "Regency",
+      "bbox": [
+        1083,
+        310.75,
+        14,
+        42.76
+      ],
+      "island": 6,
+      "islandPixels": 1362
+    },
+    {
+      "id": 466,
+      "code": "82.04",
+      "slug": "region-82-04",
+      "province": "82",
+      "regency": "04",
+      "name": "Kabupaten Halmahera Selatan",
+      "shortName": "Halmahera Selatan",
+      "type": "Regency",
+      "bbox": [
+        1065.8,
+        367.63,
+        56.67,
+        66.23
+      ],
+      "island": 27,
+      "islandPixels": 1008
+    },
+    {
+      "id": 467,
+      "code": "82.05",
+      "slug": "region-82-05",
+      "province": "82",
+      "regency": "05",
+      "name": "Kabupaten Kepulauan Sula",
+      "shortName": "Kepulauan Sula",
+      "type": "Regency",
+      "bbox": [
+        1015.82,
+        430.49,
+        34.25,
+        21.41
+      ],
+      "island": 46,
+      "islandPixels": 494
+    },
+    {
+      "id": 468,
+      "code": "82.06",
+      "slug": "region-82-06",
+      "province": "82",
+      "regency": "06",
+      "name": "Kabupaten Halmahera Timur",
+      "shortName": "Halmahera Timur",
+      "type": "Regency",
+      "bbox": [
+        1085.66,
+        331.75,
+        31.53,
+        34.67
+      ],
+      "island": 6,
+      "islandPixels": 2636
+    },
+    {
+      "id": 469,
+      "code": "82.07",
+      "slug": "region-82-07",
+      "province": "82",
+      "regency": "07",
+      "name": "Kabupaten Pulau Morotai",
+      "shortName": "Pulau Morotai",
+      "type": "Regency",
+      "bbox": [
+        1098.48,
+        300.57,
+        16.8,
+        20.16
+      ],
+      "island": 30,
+      "islandPixels": 926
+    },
+    {
+      "id": 470,
+      "code": "82.08",
+      "slug": "region-82-08",
+      "province": "82",
+      "regency": "08",
+      "name": "Kabupaten Pulau Taliabu",
+      "shortName": "Pulau Taliabu",
+      "type": "Regency",
+      "bbox": [
+        984.95,
+        425.34,
+        30.83,
+        14.63
+      ],
+      "island": 25,
+      "islandPixels": 1198
+    },
+    {
+      "id": 471,
+      "code": "82.71",
+      "slug": "region-82-71",
+      "province": "82",
+      "regency": "71",
+      "name": "Kota Ternate",
+      "shortName": "Ternate",
+      "type": "City",
+      "bbox": [
+        1039.45,
+        338.79,
+        38.79,
+        27.15
+      ],
+      "island": 158,
+      "islandPixels": 40
+    },
+    {
+      "id": 472,
+      "code": "82.72",
+      "slug": "region-82-72",
+      "province": "82",
+      "regency": "72",
+      "name": "Kota Tidore Kepulauan",
+      "shortName": "Tidore Kepulauan",
+      "type": "City",
+      "bbox": [
+        1075.94,
+        355.4,
+        13.87,
+        23.99
+      ],
+      "island": 6,
+      "islandPixels": 643
+    },
+    {
+      "id": 473,
+      "code": "91.03",
+      "slug": "region-91-03",
+      "province": "91",
+      "regency": "03",
+      "name": "Kabupaten Jayapura",
+      "shortName": "Jayapura",
+      "type": "Regency",
+      "bbox": [
+        1430.52,
+        447.24,
+        38.18,
+        42.4
+      ],
+      "island": 3,
+      "islandPixels": 5758
+    },
+    {
+      "id": 474,
+      "code": "91.05",
+      "slug": "region-91-05",
+      "province": "91",
+      "regency": "05",
+      "name": "Kabupaten Kepulauan Yapen",
+      "shortName": "Kepulauan Yapen",
+      "type": "Regency",
+      "bbox": [
+        1301.85,
+        421.95,
+        60.57,
+        15.16
+      ],
+      "island": 31,
+      "islandPixels": 919
+    },
+    {
+      "id": 475,
+      "code": "91.06",
+      "slug": "region-91-06",
+      "province": "91",
+      "regency": "06",
+      "name": "Kabupaten Biak Numfor",
+      "shortName": "Biak Numfor",
+      "type": "Regency",
+      "bbox": [
+        1295.23,
+        398.9,
+        56.89,
+        19.41
+      ],
+      "island": 35,
+      "islandPixels": 760
+    },
+    {
+      "id": 476,
+      "code": "91.10",
+      "slug": "region-91-10",
+      "province": "91",
+      "regency": "10",
+      "name": "Kabupaten Sarmi",
+      "shortName": "Sarmi",
+      "type": "Regency",
+      "bbox": [
+        1394.35,
+        425.4,
+        55.2,
+        56.26
+      ],
+      "island": 3,
+      "islandPixels": 5746
+    },
+    {
+      "id": 477,
+      "code": "91.11",
+      "slug": "region-91-11",
+      "province": "91",
+      "regency": "11",
+      "name": "Kabupaten Keerom",
+      "shortName": "Keerom",
+      "type": "Regency",
+      "bbox": [
+        1458.68,
+        458.8,
+        20.42,
+        41.53
+      ],
+      "island": 3,
+      "islandPixels": 3930
+    },
+    {
+      "id": 478,
+      "code": "91.15",
+      "slug": "region-91-15",
+      "province": "91",
+      "regency": "15",
+      "name": "Kabupaten Waropen",
+      "shortName": "Waropen",
+      "type": "Regency",
+      "bbox": [
+        1331.53,
+        443.12,
+        45.53,
+        32.55
+      ],
+      "island": 3,
+      "islandPixels": 4406
+    },
+    {
+      "id": 479,
+      "code": "91.19",
+      "slug": "region-91-19",
+      "province": "91",
+      "regency": "19",
+      "name": "Kabupaten Supiori",
+      "shortName": "Supiori",
+      "type": "Regency",
+      "bbox": [
+        1280.95,
+        351.01,
+        44.17,
+        56.29
+      ],
+      "island": 66,
+      "islandPixels": 242
+    },
+    {
+      "id": 480,
+      "code": "91.20",
+      "slug": "region-91-20",
+      "province": "91",
+      "regency": "20",
+      "name": "Kabupaten Mamberamo Raya",
+      "shortName": "Mamberamo Raya",
+      "type": "Regency",
+      "bbox": [
+        1354.76,
+        421.78,
+        72.01,
+        58.14
+      ],
+      "island": 3,
+      "islandPixels": 10946
+    },
+    {
+      "id": 481,
+      "code": "91.71",
+      "slug": "region-91-71",
+      "province": "91",
+      "regency": "71",
+      "name": "Kota Jayapura",
+      "shortName": "Jayapura",
+      "type": "City",
+      "bbox": [
+        1467.24,
+        451.8,
+        11.81,
+        10.8
+      ],
+      "island": 3,
+      "islandPixels": 348
+    },
+    {
+      "id": 482,
+      "code": "92.02",
+      "slug": "region-92-02",
+      "province": "92",
+      "regency": "02",
+      "name": "Kabupaten Manokwari",
+      "shortName": "Manokwari",
+      "type": "Regency",
+      "bbox": [
+        1255.15,
+        399.8,
+        22.43,
+        15.61
+      ],
+      "island": 3,
+      "islandPixels": 1132
+    },
+    {
+      "id": 483,
+      "code": "92.03",
+      "slug": "region-92-03",
+      "province": "92",
+      "regency": "03",
+      "name": "Kabupaten Fak Fak",
+      "shortName": "Fak Fak",
+      "type": "Regency",
+      "bbox": [
+        1200.51,
+        454.91,
+        56.82,
+        41.05
+      ],
+      "island": 3,
+      "islandPixels": 3930
+    },
+    {
+      "id": 484,
+      "code": "92.06",
+      "slug": "region-92-06",
+      "province": "92",
+      "regency": "06",
+      "name": "Kabupaten Teluk Bintuni",
+      "shortName": "Teluk Bintuni",
+      "type": "Regency",
+      "bbox": [
+        1230.66,
+        415.37,
+        52.08,
+        55.77
+      ],
+      "island": 3,
+      "islandPixels": 7703
+    },
+    {
+      "id": 485,
+      "code": "92.07",
+      "slug": "region-92-07",
+      "province": "92",
+      "regency": "07",
+      "name": "Kabupaten Teluk Wondama",
+      "shortName": "Teluk Wondama",
+      "type": "Regency",
+      "bbox": [
+        1272.35,
+        429.4,
+        23.97,
+        52.69
+      ],
+      "island": 3,
+      "islandPixels": 1867
+    },
+    {
+      "id": 486,
+      "code": "92.08",
+      "slug": "region-92-08",
+      "province": "92",
+      "regency": "08",
+      "name": "Kabupaten Kaimana",
+      "shortName": "Kaimana",
+      "type": "Regency",
+      "bbox": [
+        1237.73,
+        461.04,
+        73.8,
+        45.61
+      ],
+      "island": 3,
+      "islandPixels": 7143
+    },
+    {
+      "id": 487,
+      "code": "92.11",
+      "slug": "region-92-11",
+      "province": "92",
+      "regency": "11",
+      "name": "Kabupaten Manokwari Selatan",
+      "shortName": "Manokwari Selatan",
+      "type": "Regency",
+      "bbox": [
+        1261.81,
+        414.1,
+        18.52,
+        19.36
+      ],
+      "island": 3,
+      "islandPixels": 747
+    },
+    {
+      "id": 488,
+      "code": "92.12",
+      "slug": "region-92-12",
+      "province": "92",
+      "regency": "12",
+      "name": "Kabupaten Pegunungan Arfak",
+      "shortName": "Pegunungan Arfak",
+      "type": "Regency",
+      "bbox": [
+        1249.35,
+        406.84,
+        25.26,
+        17.97
+      ],
+      "island": 3,
+      "islandPixels": 1348
+    },
+    {
+      "id": 489,
+      "code": "93.01",
+      "slug": "region-93-01",
+      "province": "93",
+      "regency": "01",
+      "name": "Kabupaten Merauke",
+      "shortName": "Merauke",
+      "type": "Regency",
+      "bbox": [
+        1379.58,
+        574.16,
+        99.98,
+        74.21
+      ],
+      "island": 3,
+      "islandPixels": 13421
+    },
+    {
+      "id": 490,
+      "code": "93.02",
+      "slug": "region-93-02",
+      "province": "93",
+      "regency": "02",
+      "name": "Kabupaten Boven Digoel",
+      "shortName": "Boven Digoel",
+      "type": "Regency",
+      "bbox": [
+        1440.8,
+        527.3,
+        38.19,
+        64.43
+      ],
+      "island": 3,
+      "islandPixels": 9712
+    },
+    {
+      "id": 491,
+      "code": "93.03",
+      "slug": "region-93-03",
+      "province": "93",
+      "regency": "03",
+      "name": "Kabupaten Mappi",
+      "shortName": "Mappi",
+      "type": "Regency",
+      "bbox": [
+        1407.1,
+        535.11,
+        44.82,
+        61.82
+      ],
+      "island": 3,
+      "islandPixels": 9811
+    },
+    {
+      "id": 492,
+      "code": "93.04",
+      "slug": "region-93-04",
+      "province": "93",
+      "regency": "04",
+      "name": "Kabupaten Asmat",
+      "shortName": "Asmat",
+      "type": "Regency",
+      "bbox": [
+        1375.39,
+        512.88,
+        73.64,
+        58.58
+      ],
+      "island": 3,
+      "islandPixels": 10258
+    },
+    {
+      "id": 493,
+      "code": "94.01",
+      "slug": "region-94-01",
+      "province": "94",
+      "regency": "01",
+      "name": "Kabupaten Nabire",
+      "shortName": "Nabire",
+      "type": "Regency",
+      "bbox": [
+        1289.4,
+        445.92,
+        53.47,
+        49.4
+      ],
+      "island": 3,
+      "islandPixels": 4809
+    },
+    {
+      "id": 494,
+      "code": "94.02",
+      "slug": "region-94-02",
+      "province": "94",
+      "regency": "02",
+      "name": "Kabupaten Puncak Jaya",
+      "shortName": "Puncak Jaya",
+      "type": "Regency",
+      "bbox": [
+        1373.62,
+        466.48,
+        27.16,
+        27.8
+      ],
+      "island": 3,
+      "islandPixels": 2448
+    },
+    {
+      "id": 495,
+      "code": "94.03",
+      "slug": "region-94-03",
+      "province": "94",
+      "regency": "03",
+      "name": "Kabupaten Paniai",
+      "shortName": "Paniai",
+      "type": "Regency",
+      "bbox": [
+        1330.92,
+        476.09,
+        32.66,
+        26.48
+      ],
+      "island": 3,
+      "islandPixels": 2173
+    },
+    {
+      "id": 496,
+      "code": "94.04",
+      "slug": "region-94-04",
+      "province": "94",
+      "regency": "04",
+      "name": "Kabupaten Mimika",
+      "shortName": "Mimika",
+      "type": "Regency",
+      "bbox": [
+        1295.96,
+        497.73,
+        93.31,
+        33.05
+      ],
+      "island": 3,
+      "islandPixels": 7480
+    },
+    {
+      "id": 497,
+      "code": "94.05",
+      "slug": "region-94-05",
+      "province": "94",
+      "regency": "05",
+      "name": "Kabupaten Puncak",
+      "shortName": "Puncak",
+      "type": "Regency",
+      "bbox": [
+        1356.9,
+        468.53,
+        35.76,
+        34.62
+      ],
+      "island": 3,
+      "islandPixels": 3152
+    },
+    {
+      "id": 498,
+      "code": "94.06",
+      "slug": "region-94-06",
+      "province": "94",
+      "regency": "06",
+      "name": "Kabupaten Dogiyai",
+      "shortName": "Dogiyai",
+      "type": "Regency",
+      "bbox": [
+        1304.14,
+        491.07,
+        33.22,
+        14.62
+      ],
+      "island": 3,
+      "islandPixels": 1556
+    },
+    {
+      "id": 499,
+      "code": "94.07",
+      "slug": "region-94-07",
+      "province": "94",
+      "regency": "07",
+      "name": "Kabupaten Intan Jaya",
+      "shortName": "Intan Jaya",
+      "type": "Regency",
+      "bbox": [
+        1340.49,
+        467.62,
+        30.83,
+        30.35
+      ],
+      "island": 3,
+      "islandPixels": 2176
+    },
+    {
+      "id": 500,
+      "code": "94.08",
+      "slug": "region-94-08",
+      "province": "94",
+      "regency": "08",
+      "name": "Kabupaten Deiyai",
+      "shortName": "Deiyai",
+      "type": "Regency",
+      "bbox": [
+        1331.29,
+        496.08,
+        27.39,
+        12.71
+      ],
+      "island": 3,
+      "islandPixels": 1175
+    },
+    {
+      "id": 501,
+      "code": "95.01",
+      "slug": "region-95-01",
+      "province": "95",
+      "regency": "01",
+      "name": "Kabupaten Jayawijaya",
+      "shortName": "Jayawijaya",
+      "type": "Regency",
+      "bbox": [
+        1407.54,
+        489.55,
+        18.86,
+        21.48
+      ],
+      "island": 3,
+      "islandPixels": 1068
+    },
+    {
+      "id": 502,
+      "code": "95.02",
+      "slug": "region-95-02",
+      "province": "95",
+      "regency": "02",
+      "name": "Kabupaten Pegunungan Bintang",
+      "shortName": "Pegunungan Bintang",
+      "type": "Regency",
+      "bbox": [
+        1452.11,
+        487.14,
+        26.93,
+        47.12
+      ],
+      "island": 3,
+      "islandPixels": 5658
+    },
+    {
+      "id": 503,
+      "code": "95.03",
+      "slug": "region-95-03",
+      "province": "95",
+      "regency": "03",
+      "name": "Kabupaten Yahukimo",
+      "shortName": "Yahukimo",
+      "type": "Regency",
+      "bbox": [
+        1412.16,
+        487.59,
+        42.06,
+        40.72
+      ],
+      "island": 3,
+      "islandPixels": 6719
+    },
+    {
+      "id": 504,
+      "code": "95.04",
+      "slug": "region-95-04",
+      "province": "95",
+      "regency": "04",
+      "name": "Kabupaten Tolikara",
+      "shortName": "Tolikara",
+      "type": "Regency",
+      "bbox": [
+        1392.14,
+        463.94,
+        20.73,
+        26.8
+      ],
+      "island": 3,
+      "islandPixels": 1749
+    },
+    {
+      "id": 505,
+      "code": "95.05",
+      "slug": "region-95-05",
+      "province": "95",
+      "regency": "05",
+      "name": "Kabupaten Mamberamo Tengah",
+      "shortName": "Mamberamo Tengah",
+      "type": "Regency",
+      "bbox": [
+        1405.95,
+        472.31,
+        27.61,
+        21.44
+      ],
+      "island": 3,
+      "islandPixels": 1677
+    },
+    {
+      "id": 506,
+      "code": "95.06",
+      "slug": "region-95-06",
+      "province": "95",
+      "regency": "06",
+      "name": "Kabupaten Yalimo",
+      "shortName": "Yalimo",
+      "type": "Regency",
+      "bbox": [
+        1418.46,
+        480.92,
+        34.66,
+        17
+      ],
+      "island": 3,
+      "islandPixels": 1292
+    },
+    {
+      "id": 507,
+      "code": "95.07",
+      "slug": "region-95-07",
+      "province": "95",
+      "regency": "07",
+      "name": "Kabupaten Lanny Jaya",
+      "shortName": "Lanny Jaya",
+      "type": "Regency",
+      "bbox": [
+        1388.72,
+        489.74,
+        23.64,
+        14.12
+      ],
+      "island": 3,
+      "islandPixels": 957
+    },
+    {
+      "id": 508,
+      "code": "95.08",
+      "slug": "region-95-08",
+      "province": "95",
+      "regency": "08",
+      "name": "Kabupaten Nduga",
+      "shortName": "Nduga",
+      "type": "Regency",
+      "bbox": [
+        1385.2,
+        497.56,
+        30.46,
+        22.91
+      ],
+      "island": 3,
+      "islandPixels": 2414
+    },
+    {
+      "id": 509,
+      "code": "96.01",
+      "slug": "region-96-01",
+      "province": "96",
+      "regency": "01",
+      "name": "Kabupaten Sorong",
+      "shortName": "Sorong",
+      "type": "Regency",
+      "bbox": [
+        1171.81,
+        400.2,
+        48.18,
+        30.35
+      ],
+      "island": 3,
+      "islandPixels": 2722
+    },
+    {
+      "id": 510,
+      "code": "96.02",
+      "slug": "region-96-02",
+      "province": "96",
+      "regency": "02",
+      "name": "Kabupaten Sorong Selatan",
+      "shortName": "Sorong Selatan",
+      "type": "Regency",
+      "bbox": [
+        1206.48,
+        408.32,
+        27.08,
+        37.88
+      ],
+      "island": 3,
+      "islandPixels": 2680
+    },
+    {
+      "id": 511,
+      "code": "96.03",
+      "slug": "region-96-03",
+      "province": "96",
+      "regency": "03",
+      "name": "Kabupaten Raja Ampat",
+      "shortName": "Raja Ampat",
+      "type": "Regency",
+      "bbox": [
+        1133.21,
+        346.78,
+        60.29,
+        98.56
+      ],
+      "island": 23,
+      "islandPixels": 1226
+    },
+    {
+      "id": 512,
+      "code": "96.04",
+      "slug": "region-96-04",
+      "province": "96",
+      "regency": "04",
+      "name": "Kabupaten Tambrauw",
+      "shortName": "Tambrauw",
+      "type": "Regency",
+      "bbox": [
+        1205.42,
+        388.87,
+        51.72,
+        29.94
+      ],
+      "island": 3,
+      "islandPixels": 4883
+    },
+    {
+      "id": 513,
+      "code": "96.05",
+      "slug": "region-96-05",
+      "province": "96",
+      "regency": "05",
+      "name": "Kabupaten Maybrat",
+      "shortName": "Maybrat",
+      "type": "Regency",
+      "bbox": [
+        1215.1,
+        406.01,
+        24.77,
+        28.42
+      ],
+      "island": 3,
+      "islandPixels": 2205
+    },
+    {
+      "id": 514,
+      "code": "96.71",
+      "slug": "region-96-71",
+      "province": "96",
+      "regency": "71",
+      "name": "Kota Sorong",
+      "shortName": "Sorong",
+      "type": "City",
+      "bbox": [
+        1188.91,
+        401.8,
+        6.25,
+        5.05
+      ],
+      "island": 3,
+      "islandPixels": 81
+    }
+  ]
+}
