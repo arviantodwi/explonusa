@@ -1,0 +1,110 @@
+:root {
+	color-scheme: dark;
+
+	/* Pen document variables (Explonusa · Color palette) */
+	--brand-midnight: #040a15;
+	--brand-horizon: #7eb5fd;
+	--brand-current: #75d8f9;
+	--brand-sea-mist: #daf8ff;
+	--brand-moonlight: #f0fbff;
+
+	--relief-open-water: #031025;
+	--relief-lowlands: #0e2237;
+	--relief-slopes: #2b4f6e;
+	--relief-peaks: #528cb3;
+	--relief-reflections: #88c0f3;
+
+	--surface-search: #0f1d31de;
+	--surface-tools: #0e1e33eb;
+	--surface-suggestion: #0d1c30ea;
+	--surface-shortcut: #c1e3ff0a;
+
+	--line-control: #badcff30;
+	--line-suggestion: #badcff38;
+	--line-divider: #a6cbe938;
+
+	--text-primary: #f2f8ff;
+	--text-suggestion: #dbeaf9;
+	--text-prompt: #cbdff0;
+	--text-placeholder: #aec4d9;
+	--text-credits: #91aac3;
+	--text-shortcut: #c1d6e9;
+
+	--icon-suggestion: #a4e0fc;
+	--icon-on-action: #05223d;
+
+	--map-island: #d4ebffc2;
+	--map-scale: #b7daf6;
+
+	--pin-center: #edffff;
+	--pin-ring: #caeeffc9;
+	--pin-fill: #a0f2ff40;
+	--pin-inner-glow: #73edff;
+	--pin-outer-glow: #78f2ffd9;
+
+	--prompt-top: #183451fa;
+	--prompt-bottom: #0c2038fd;
+	--prompt-edge-start: #aaf6ff94;
+	--prompt-edge-middle: #8bcaff48;
+	--prompt-edge-end: #cbf4ff73;
+
+	--action-start: #c9faff;
+	--action-end: #79cdfd;
+
+	/* Shape scale */
+	--radius-panel: 26px;
+	--radius-card: 17px;
+	--radius-inset: 11px;
+	--radius-pill: 999px;
+	--radius-search: 22px;
+	--radius-ask: 34px;
+	--radius-suggestion: 21px;
+	--radius-tool: 25px;
+	--radius-shortcut: 6px;
+	--radius-control: 24px;
+
+	/* Spatial rhythm */
+	--space-edge: 32px;
+	--space-guide: 22px;
+	--space-result: 14px;
+	--space-tight: 8px;
+	--space-control: 10px;
+	--space-12: 12px;
+	--edge: clamp(20px, 2vw, 32px);
+
+	/* Elevation */
+	--shadow-panel: 0 14px 48px #000714bf;
+	--shadow-ask: 0 4px 28px #00060fc2, 0 0 44px #2274c731;
+	--shadow-orb: 0 0 17px #5ccfff45;
+	--shadow-pin: 0 0 14px var(--pin-outer-glow);
+	--shadow-pin-core: 0 0 8px var(--pin-inner-glow);
+
+	/* Z layers */
+	--z-features: 1;
+	--z-tools: 3;
+	--z-dock: 4;
+	--z-panel: 5;
+	--z-nav: 6;
+	--z-popover: 7;
+	--z-toast: 8;
+
+	/* Motion timings */
+	--dur-hover: 180ms;
+	--dur-panel: 320ms;
+	--dur-readout: 380ms;
+	--dur-flight-bali: 1120ms;
+	--dur-flight-place: 790ms;
+	--dur-flight-town: 820ms;
+	--dur-flight-home: 740ms;
+	--dur-flight-national: 750ms;
+	--dur-flight-library: 640ms;
+	--dur-zoom: 250ms;
+	--dur-pan: 200ms;
+	--dur-toast: 2200ms;
+
+	/* Typography */
+	--font-display: 'Manrope Variable', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+	--font-ui:
+		'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+		'Helvetica Neue', Arial, sans-serif;
+}
