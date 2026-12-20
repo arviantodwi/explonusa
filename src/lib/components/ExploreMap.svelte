@@ -27,6 +27,46 @@
 			: '',
 	);
 	const homeScaleAttr = $derived(discovery.mapView ? discovery.mapView.homeScale.toFixed(4) : '');
+	const zoomModeAttr = $derived(discovery.mapView?.zoomMode ?? 'responsive');
+	const definitionAttr = $derived(
+		discovery.mapView?.definition !== undefined
+			? discovery.mapView.definition.toFixed(7)
+			: '0.0000000',
+	);
+	const fieldSourceAttr = $derived(discovery.mapView?.fieldSource ?? 'home');
+	const fieldZAttr = $derived(
+		discovery.mapView?.fieldZ !== undefined ? discovery.mapView.fieldZ.toFixed(4) : '1.0000',
+	);
+	const fieldRevisionAttr = $derived(String(discovery.mapView?.fieldRevision ?? 0));
+	const fieldRectAttr = $derived(
+		(discovery.mapView?.fieldRect ?? [0, -64.8, 1920, 1152])
+			.map((value) => value.toFixed(3))
+			.join(','),
+	);
+	const terrainSourceAttr = $derived(discovery.mapView?.terrainSource ?? 'overview');
+	const terrainZAttr = $derived(String(discovery.mapView?.terrainZ ?? 0));
+	const terrainStepAttr = $derived(
+		discovery.mapView?.terrainStep !== undefined
+			? discovery.mapView.terrainStep.toFixed(6)
+			: '1.000000',
+	);
+	const fieldAcceptedAttr = $derived(String(discovery.mapView?.fieldAccepted ?? 0));
+	const fieldRequestedAttr = $derived(String(discovery.mapView?.fieldRequested ?? 0));
+	const staleRepliesAttr = $derived(String(discovery.mapView?.staleMaskReplies ?? 0));
+	const reducedMotionAttr = $derived(String(discovery.mapView?.reducedMotion ?? false));
+	const stillTimeAttr = $derived(
+		discovery.mapView?.stillTime !== undefined ? discovery.mapView.stillTime.toFixed(4) : '0.0000',
+	);
+	const resolveAttr = $derived(
+		discovery.mapView?.resolve !== undefined ? discovery.mapView.resolve.toFixed(4) : '1.0000',
+	);
+	const priorActiveAttr = $derived(String(discovery.mapView?.priorActive ?? false));
+	const detailAcceptedAttr = $derived(String(discovery.mapView?.detailAccepted ?? 0));
+	const workerMidAttr = $derived(discovery.mapView?.workerMid ?? 'idle');
+	const terrainErrorAttr = $derived(discovery.mapView?.terrainError ?? '');
+	const workerErrorAttr = $derived(discovery.mapView?.workerError ?? '');
+	const workerRejectedAttr = $derived(String(discovery.mapView?.workerRejected ?? 0));
+	const workerRestartsAttr = $derived(String(discovery.mapView?.workerRestarts ?? 0));
 
 	onMount(() => {
 		if (!canvasEl) return;
@@ -42,8 +82,14 @@
 		engine = map;
 		discovery.setEngine(map);
 		if (discovery.selected) map.setSelected(discovery.selected);
+		if (import.meta.env.DEV) {
+			(window as unknown as { __explonusaMap?: MapEngine }).__explonusaMap = map;
+		}
 		map.ready.catch(() => undefined);
 		return () => {
+			if (import.meta.env.DEV) {
+				delete (window as unknown as { __explonusaMap?: MapEngine }).__explonusaMap;
+			}
 			discovery.setEngine(null);
 			engine = null;
 			map.destroy();
@@ -95,6 +141,28 @@
 	data-map-ready={discovery.mapReady}
 	data-camera={cameraAttr}
 	data-home-scale={homeScaleAttr}
+	data-zoom-mode={zoomModeAttr}
+	data-definition={definitionAttr}
+	data-field-source={fieldSourceAttr}
+	data-field-z={fieldZAttr}
+	data-field-revision={fieldRevisionAttr}
+	data-field-rect={fieldRectAttr}
+	data-terrain-source={terrainSourceAttr}
+	data-terrain-z={terrainZAttr}
+	data-terrain-step={terrainStepAttr}
+	data-field-accepted={fieldAcceptedAttr}
+	data-field-requested={fieldRequestedAttr}
+	data-stale-mask-replies={staleRepliesAttr}
+	data-reduced-motion={reducedMotionAttr}
+	data-still-time={stillTimeAttr}
+	data-resolve={resolveAttr}
+	data-prior-active={priorActiveAttr}
+	data-detail-accepted={detailAcceptedAttr}
+	data-worker-mid={workerMidAttr}
+	data-terrain-error={terrainErrorAttr}
+	data-worker-error={workerErrorAttr}
+	data-worker-rejected={workerRejectedAttr}
+	data-worker-restarts={workerRestartsAttr}
 	style={`--pin-scale: ${pinScale.toFixed(5)}`}
 >
 	<canvas
