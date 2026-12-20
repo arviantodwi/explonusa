@@ -29,12 +29,39 @@ export interface MapView {
 	home: Rect;
 	/** Home-camera scale s = min(W / 1600, H / 800), CSS pixels per world unit at zoom 1. */
 	homeScale: number;
+	/** Non-visual zoom-detail state published for QA and overlays. */
+	zoomMode?: 'responsive' | 'zoom';
+	definition?: number;
+	fieldSource?: 'home' | 'worker';
+	fieldZ?: number;
+	fieldRevision?: number;
+	fieldWidth?: number;
+	fieldHeight?: number;
+	fieldRect?: Rect;
+	terrainSource?: 'overview' | 'mid' | 'local';
+	terrainZ?: number;
+	terrainStep?: number;
+	terrainRevision?: number;
+	fieldAccepted?: number;
+	fieldRequested?: number;
+	staleMaskReplies?: number;
+	detailAccepted?: number;
+	localTerrainCount?: number;
+	reducedMotion?: boolean;
+	stillTime?: number;
+	resolve?: number;
+	priorActive?: boolean;
+	workerMid?: 'idle' | 'loading' | 'ready' | 'failed';
+	terrainError?: string;
+	workerError?: string;
+	workerRejected?: number;
+	workerRestarts?: number;
 }
 
 export const WORLD_WIDTH = 1600;
 export const WORLD_HEIGHT = 960;
 export const WORLD_ASPECT = WORLD_WIDTH / WORLD_HEIGHT;
-export const MAX_ZOOM = 8;
+export const MAX_ZOOM = 160;
 export const HOME_CAMERA: Camera = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2, z: 1 };
 export const ZERO_INSET: Inset = { top: 0, right: 0, bottom: 0, left: 0 };
 

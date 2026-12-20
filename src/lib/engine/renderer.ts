@@ -1,14 +1,12 @@
 import reliefSource from './shaders/indonesia-big-2026-responsive-relief.glsl?raw';
 import tideSource from './shaders/indonesia-big-2026-responsive-tide.glsl?raw';
+import zoomReliefSource from './shaders/indonesia-big-2026-zoom-relief.glsl?raw';
+import zoomTideSource from './shaders/indonesia-big-2026-zoom-tide.glsl?raw';
 import displaySource from './shaders/display.glsl?raw';
 import type { Rect, RegionHit } from './camera';
 
-export const INDEX_WIDTH = 3840;
-export const INDEX_HEIGHT = 2304;
 export const MAX_BUFFER_EDGE = 3840;
 export const MAX_BUFFER_PIXELS = 3840 * 2160;
-const INDEX_SCALE_X = INDEX_WIDTH / 1600;
-const INDEX_SCALE_Y = INDEX_HEIGHT / 960;
 
 const VERTEX_SOURCE = 'attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1.);}';
 
@@ -20,6 +18,46 @@ export interface SceneUniforms {
 	time: number;
 	mouseX: number;
 	mouseY: number;
+}
+
+export interface ZoomReliefState {
+	/** Camera rect in BIG CPU top-left coordinates. */
+	viewCpu: Rect;
+	/** Camera rect in GL bottom-left coordinates for the shaders. */
+	viewGl: Rect;
+	atlasGl: Rect;
+	zoom: number;
+	factor: number;
+	fieldRevision: number;
+	terrainKind: 'overview' | 'mid' | 'local';
+	terrainRevision: number;
+	cropGl: Rect;
+	step: number;
+	definition: number;
+}
+
+export interface ZoomTideState {
+	viewGl: Rect;
+	atlasGl: Rect;
+	zoom: number;
+	factor: number;
+	fieldRevision: number;
+	fieldWidth: number;
+	fieldHeight: number;
+	time: number;
+	mouseX: number;
+	mouseY: number;
+	region: number;
+	island: number;
+	oldRegion: number;
+	oldIsland: number;
+	reveal: number;
+	amount: number;
+	blend: number;
+	still: number;
+	priorViewGl: Rect;
+	resolve: number;
+	usePrior: boolean;
 }
 
 export interface PickReadResult {
@@ -45,19 +83,36 @@ const TEXTURE_NAMES = {
 	index: 'indonesia-big-2026-index-20.png',
 	boundaries: 'indonesia-big-2026-boundaries-20.png',
 	wings: 'indonesia-big-2026-ultrawide-context.png',
+	midRelief: 'indonesia-big-2026-mid-relief.png',
+	verticalContext: 'indonesia-big-2026-vertical-context.png',
 } as const;
+
+function flipRowsRGB(data: Uint8Array, w: number, h: number): Uint8Array {
+	const row = w * 3;
+	const out = new Uint8Array(data.length);
+	for (let y = 0; y < h; y++) {
+		const src = y * row;
+		const dst = (h - 1 - y) * row;
+		out.set(data.subarray(src, src + row), dst);
+	}
+	return out;
+}
 
 export class ReliefRenderer {
 	readonly isWebGL2: boolean;
 	readonly isSoftware: boolean;
 	/** Longest drawing-buffer edge this context can render, capped at 3840. */
 	readonly maxBufferEdge: number;
+	/** Largest edge accepted for a raw worker field texture. */
+	readonly maxFieldEdge: number;
 	private gl: GL;
 	private canvas: HTMLCanvasElement;
 	private assetBase: string;
 	private vertexBuffer: WebGLBuffer | null = null;
 	private relief: Pipeline | null = null;
 	private tide: Pipeline | null = null;
+	private zoomRelief: Pipeline | null = null;
+	private zoomTide: Pipeline | null = null;
 	private display: Pipeline | null = null;
 	private textures: {
 		overview: WebGLTexture;
@@ -66,8 +121,26 @@ export class ReliefRenderer {
 		boundaries: WebGLTexture;
 		wings: WebGLTexture;
 	} | null = null;
+	private verticalContext: WebGLTexture | null = null;
+	private midRelief: WebGLTexture | null = null;
+	private midFailure: Error | null = null;
+	private midPromise: Promise<void> | null = null;
+	private workerField: {
+		revision: number;
+		w: number;
+		h: number;
+		index: WebGLTexture;
+		shore: WebGLTexture;
+	} | null = null;
+	private localTerrain: {
+		revision: number;
+		w: number;
+		h: number;
+		texture: WebGLTexture;
+	} | null = null;
 	private content: Target | null = null;
 	private scene: Target | null = null;
+	private prior: Target | null = null;
 	private targetWidth = 0;
 	private targetHeight = 0;
 	private pickFramebuffer: WebGLFramebuffer | null = null;
@@ -94,6 +167,7 @@ export class ReliefRenderer {
 		const maxViewportHeight = Number(viewportDims?.[1] || MAX_BUFFER_EDGE);
 		const maxViewport = Math.max(1, Math.min(maxViewportWidth, maxViewportHeight));
 		this.maxBufferEdge = Math.max(1, Math.min(MAX_BUFFER_EDGE, maxTexture, maxViewport));
+		this.maxFieldEdge = Math.max(240, Math.min(2640, maxTexture));
 	}
 
 	static async create(canvas: HTMLCanvasElement, assetBase: string): Promise<ReliefRenderer> {
@@ -235,6 +309,31 @@ export class ReliefRenderer {
 		return texture;
 	}
 
+	private uploadRawRGB(data: Uint8Array, w: number, h: number, nearest: boolean): WebGLTexture {
+		const gl = this.gl;
+		const flipped = flipRowsRGB(data, w, h);
+		const texture = gl.createTexture();
+		if (!texture) throw new Error('Could not create data texture');
+		try {
+			gl.activeTexture(gl.TEXTURE0);
+			gl.bindTexture(gl.TEXTURE_2D, texture);
+			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, w, h, 0, gl.RGB, gl.UNSIGNED_BYTE, flipped);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			const filter = nearest ? gl.NEAREST : gl.LINEAR;
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+			if (gl.getError() !== gl.NO_ERROR) throw new Error('Raw RGB texture upload failed');
+		} finally {
+			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+		}
+		return texture;
+	}
+
 	private createTarget(width: number, height: number): Target {
 		const gl = this.gl;
 		const texture = gl.createTexture();
@@ -276,6 +375,8 @@ export class ReliefRenderer {
 
 		this.relief = this.pipeline(reliefSource, 'responsive moonlit relief');
 		this.tide = this.pipeline(tideSource, 'responsive moon tide');
+		this.zoomRelief = this.pipeline(zoomReliefSource, 'zoom moonlit relief');
+		this.zoomTide = this.pipeline(zoomTideSource, 'zoom moon tide');
 		this.display = this.pipeline(displaySource, 'display');
 
 		const makeUrl = (file: string) => `${this.assetBase}/${file}`;
@@ -296,10 +397,66 @@ export class ReliefRenderer {
 		}
 		this.textures = { overview, coverage, index, boundaries, wings };
 		this.pickFramebuffer = gl.createFramebuffer();
+		// Optional tall-viewport context texture shipped by the approved relief
+		// shaders; older shader snapshots without u_caps simply ignore it.
+		try {
+			if (this.relief?.uniforms.caps || this.zoomRelief?.uniforms.caps) {
+				const response = await fetch(makeUrl(TEXTURE_NAMES.verticalContext));
+				if (response.ok) {
+					this.verticalContext = await this.loadTexture(
+						makeUrl(TEXTURE_NAMES.verticalContext),
+						false,
+					);
+				}
+			}
+		} catch {
+			this.verticalContext = null;
+		}
 		this.passDirty = true;
 	}
 
-	/** Resize the pass-1/pass-2 render targets. Returns true when the targets were recreated. */
+	/** Lazy-load the z7 mid-relief bake on the first zoom above 1.12x. */
+	ensureMidRelief(): Promise<void> {
+		if (this.midRelief) return Promise.resolve();
+		if (this.midFailure) return Promise.reject(this.midFailure);
+		if (this.midPromise) return this.midPromise;
+		this.midPromise = this.loadTexture(`${this.assetBase}/${TEXTURE_NAMES.midRelief}`, false).then(
+			(texture) => {
+				if (this.disposed) {
+					this.gl.deleteTexture(texture);
+					return;
+				}
+				this.midRelief = texture;
+			},
+		);
+		this.midPromise.catch((error) => {
+			this.midFailure = error instanceof Error ? error : new Error(String(error));
+		});
+		return this.midPromise;
+	}
+
+	hasMidRelief(): boolean {
+		return this.midRelief !== null;
+	}
+
+	/** Upload one consistent worker index/shore revision. */
+	attachField(revision: number, w: number, h: number, ids: Uint8Array, dist: Uint8Array): void {
+		const index = this.uploadRawRGB(ids, w, h, true);
+		const shore = this.uploadRawRGB(dist, w, h, false);
+		if (this.workerField) {
+			this.gl.deleteTexture(this.workerField.index);
+			this.gl.deleteTexture(this.workerField.shore);
+		}
+		this.workerField = { revision, w, h, index, shore };
+	}
+
+	/** Upload a streamed local DEM heightmap (row 0 north). */
+	attachLocalTerrain(revision: number, w: number, h: number, heightmap: Uint8Array): void {
+		const texture = this.uploadRawRGB(heightmap, w, h, false);
+		if (this.localTerrain) this.gl.deleteTexture(this.localTerrain.texture);
+		this.localTerrain = { revision, w, h, texture };
+	}
+
 	setTargetSize(width: number, height: number): boolean {
 		const w = Math.max(1, Math.round(width));
 		const h = Math.max(1, Math.round(height));
@@ -308,8 +465,10 @@ export class ReliefRenderer {
 		}
 		this.deleteTarget(this.content);
 		this.deleteTarget(this.scene);
+		this.deleteTarget(this.prior);
 		this.content = null;
 		this.scene = null;
+		this.prior = null;
 		this.content = this.createTarget(w, h);
 		this.scene = this.createTarget(w, h);
 		this.targetWidth = w;
@@ -324,6 +483,33 @@ export class ReliefRenderer {
 
 	get passHeight(): number {
 		return this.targetHeight;
+	}
+
+	get hasPrior(): boolean {
+		return this.prior !== null;
+	}
+
+	/** Snapshot the current relief base into the prior target before a DEM change. */
+	copyContentToPrior(): boolean {
+		if (!this.content || !this.targetWidth || !this.targetHeight) return false;
+		const gl = this.gl;
+		if (!this.prior) this.prior = this.createTarget(this.targetWidth, this.targetHeight);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.content.framebuffer);
+		gl.bindTexture(gl.TEXTURE_2D, this.prior.texture);
+		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.targetWidth, this.targetHeight);
+		const error = gl.getError();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		if (error !== gl.NO_ERROR) {
+			this.deleteTarget(this.prior);
+			this.prior = null;
+			return false;
+		}
+		return true;
+	}
+
+	clearPrior(): void {
+		this.deleteTarget(this.prior);
+		this.prior = null;
 	}
 
 	private bindTexture(unit: number, texture: WebGLTexture | null): void {
@@ -390,9 +576,11 @@ export class ReliefRenderer {
 		this.bindTexture(0, this.textures.overview);
 		this.bindTexture(1, this.textures.coverage);
 		this.bindTexture(2, this.textures.wings);
+		this.bindTexture(3, this.verticalContext ?? this.textures.wings);
 		this.uniform1i(u, 'overview', 0);
 		this.uniform1i(u, 'coverage', 1);
 		this.uniform1i(u, 'wings', 2);
+		this.uniform1i(u, 'caps', 3);
 		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
 		this.uniform1f(u, 'context', 1);
 		this.uniform1f(u, 'angle', 0.62);
@@ -428,6 +616,128 @@ export class ReliefRenderer {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
 
+	private fieldTextures(revision: number): {
+		index: WebGLTexture;
+		shore: WebGLTexture;
+		w: number;
+		h: number;
+	} | null {
+		if (this.workerField && this.workerField.revision === revision) {
+			return {
+				index: this.workerField.index,
+				shore: this.workerField.shore,
+				w: this.workerField.w,
+				h: this.workerField.h,
+			};
+		}
+		return null;
+	}
+
+	renderZoomRelief(state: ZoomReliefState): void {
+		if (
+			!this.textures ||
+			!this.content ||
+			!this.zoomRelief ||
+			!this.targetWidth ||
+			!this.targetHeight
+		) {
+			return;
+		}
+		const gl = this.gl;
+		const field = this.fieldTextures(state.fieldRevision);
+		const shore = field ? field.shore : this.textures.boundaries;
+		let terrain: WebGLTexture = this.textures.overview;
+		if (state.terrainKind === 'local') {
+			if (this.localTerrain && this.localTerrain.revision === state.terrainRevision) {
+				terrain = this.localTerrain.texture;
+			} else if (this.midRelief) {
+				terrain = this.midRelief;
+			}
+		} else if (state.terrainKind === 'mid' && this.midRelief) {
+			terrain = this.midRelief;
+		}
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.content.framebuffer);
+		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
+		const u = this.use(this.zoomRelief);
+		this.bindTexture(0, this.textures.overview);
+		this.bindTexture(1, this.textures.coverage);
+		this.bindTexture(2, this.textures.wings);
+		this.bindTexture(3, shore);
+		this.bindTexture(4, terrain);
+		this.bindTexture(5, this.verticalContext ?? this.textures.wings);
+		this.uniform1i(u, 'overview', 0);
+		this.uniform1i(u, 'coverage', 1);
+		this.uniform1i(u, 'wings', 2);
+		this.uniform1i(u, 'shore', 3);
+		this.uniform1i(u, 'terrain', 4);
+		this.uniform1i(u, 'caps', 5);
+		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
+		this.uniform1f(u, 'context', 1);
+		this.uniform1f(u, 'angle', 0.62);
+		this.uniform1f(u, 'azimuth', 155.77);
+		this.uniform1f(u, 'detail', 1.1);
+		this.uniform4f(u, 'view', ...state.viewGl);
+		this.uniform4f(u, 'atlas', ...state.atlasGl);
+		this.uniform4f(u, 'crop', ...state.cropGl);
+		this.uniform1f(u, 'zoom', state.zoom);
+		this.uniform1f(u, 'factor', state.factor);
+		this.uniform1f(u, 'step', state.step);
+		this.uniform1f(u, 'definition', state.definition);
+		this.drawTriangle();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		this.passDirty = false;
+	}
+
+	renderZoomTide(state: ZoomTideState): void {
+		if (
+			!this.textures ||
+			!this.content ||
+			!this.scene ||
+			!this.zoomTide ||
+			!this.targetWidth ||
+			!this.targetHeight
+		) {
+			return;
+		}
+		const gl = this.gl;
+		const field = this.fieldTextures(state.fieldRevision);
+		const index = field ? field.index : this.textures.index;
+		const shore = field ? field.shore : this.textures.boundaries;
+		const fieldW = field ? field.w : 3840;
+		const fieldH = field ? field.h : 2304;
+		const priorTexture = state.usePrior && this.prior ? this.prior.texture : this.content.texture;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.framebuffer);
+		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
+		const u = this.use(this.zoomTide);
+		this.bindTexture(0, this.content.texture);
+		this.bindTexture(1, index);
+		this.bindTexture(2, shore);
+		this.bindTexture(3, priorTexture);
+		this.uniform1i(u, 'content', 0);
+		this.uniform1i(u, 'index', 1);
+		this.uniform1i(u, 'shore', 2);
+		this.uniform1i(u, 'prior', 3);
+		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
+		this.uniform1f(u, 'time', state.time);
+		this.uniform2f(u, 'mouse', state.mouseX, state.mouseY);
+		this.uniform1f(u, 'region', state.region);
+		this.uniform1f(u, 'island', state.island);
+		this.uniform1f(u, 'reveal', state.reveal);
+		this.uniform1f(u, 'amount', state.amount);
+		this.uniform4f(u, 'view', ...state.viewGl);
+		this.uniform4f(u, 'atlas', ...state.atlasGl);
+		this.uniform1f(u, 'zoom', state.zoom);
+		this.uniform1f(u, 'factor', state.factor);
+		this.uniform2f(u, 'size', fieldW, fieldH);
+		this.uniform4f(u, 'priorView', ...state.priorViewGl);
+		this.uniform1f(u, 'resolve', state.resolve);
+		this.uniform2f(u, 'old', state.oldRegion, state.oldIsland);
+		this.uniform1f(u, 'blend', state.blend);
+		this.uniform1f(u, 'still', state.still);
+		this.drawTriangle();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	}
+
 	present(viewRect: Rect, homeRect: Rect, width: number, height: number): void {
 		if (!this.scene || !this.display || this.passDirty) return;
 		const gl = this.gl;
@@ -442,25 +752,31 @@ export class ReliefRenderer {
 		this.drawTriangle();
 	}
 
-	readIndex(worldX: number, worldY: number): PickReadResult {
+	/**
+	 * GPU index readback from the single active field revision (or the baked
+	 * home index when fieldRevision is 0). Out-of-field coordinates return null;
+	 * ids are never wrapped or clamped across edges.
+	 */
+	readIndexAt(fieldRevision: number, rectCpu: Rect, bigX: number, bigY: number): PickReadResult {
 		const gl = this.gl;
 		if (!this.textures || !this.pickFramebuffer || !this.indexReadbackOk) {
 			return { ok: false, hit: null };
 		}
-		const col = Math.floor(worldX * INDEX_SCALE_X);
-		const rowFromTop = Math.floor(worldY * INDEX_SCALE_Y);
-		if (col < 0 || col >= INDEX_WIDTH || rowFromTop < 0 || rowFromTop >= INDEX_HEIGHT) {
+		const field = this.fieldTextures(fieldRevision);
+		const texture = field ? field.index : this.textures.index;
+		const width = field ? field.w : 3840;
+		const height = field ? field.h : 2304;
+		const u = (bigX - rectCpu[0]) / rectCpu[2];
+		const vTop = (bigY - rectCpu[1]) / rectCpu[3];
+		if (u < 0 || u >= 1 || vTop < 0 || vTop >= 1) return { ok: true, hit: null };
+		const col = Math.floor(u * width);
+		const rowFromTop = Math.floor(vTop * height);
+		if (col < 0 || col >= width || rowFromTop < 0 || rowFromTop >= height) {
 			return { ok: true, hit: null };
 		}
 		gl.getError();
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFramebuffer);
-		gl.framebufferTexture2D(
-			gl.FRAMEBUFFER,
-			gl.COLOR_ATTACHMENT0,
-			gl.TEXTURE_2D,
-			this.textures.index,
-			0,
-		);
+		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
 		const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
 		if (status !== gl.FRAMEBUFFER_COMPLETE) {
 			gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
@@ -469,9 +785,15 @@ export class ReliefRenderer {
 			return { ok: false, hit: null };
 		}
 		gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
-		const glY = INDEX_HEIGHT - 1 - rowFromTop;
+		const glY = height - 1 - rowFromTop;
 		gl.readPixels(col, glY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pickPixel);
-		const error = gl.getError();
+		let error = gl.getError();
+		if (error !== gl.NO_ERROR && field) {
+			// Some WebGL1 implementations require the attachment's RGB format for
+			// raw RGB8 field textures; retry with RGB once before falling back.
+			gl.readPixels(col, glY, 1, 1, gl.RGB, gl.UNSIGNED_BYTE, this.pickPixel);
+			error = gl.getError();
+		}
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		if (error !== gl.NO_ERROR) {
@@ -487,13 +809,12 @@ export class ReliefRenderer {
 		return { ok: true, hit: { regionId, island } };
 	}
 
-	/** Debug helper for verification: reads raw RGB at a world position. */
 	readIndexKey(worldX: number, worldY: number): [number, number, number] | null {
 		const gl = this.gl;
 		if (!this.textures || !this.pickFramebuffer) return null;
-		const col = Math.floor(worldX * INDEX_SCALE_X);
-		const rowFromTop = Math.floor(worldY * INDEX_SCALE_Y);
-		if (col < 0 || col >= INDEX_WIDTH || rowFromTop < 0 || rowFromTop >= INDEX_HEIGHT) return null;
+		const col = Math.floor(worldX * 2.4);
+		const rowFromTop = Math.floor(worldY * 2.4);
+		if (col < 0 || col >= 3840 || rowFromTop < 0 || rowFromTop >= 2304) return null;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFramebuffer);
 		gl.framebufferTexture2D(
 			gl.FRAMEBUFFER,
@@ -502,15 +823,7 @@ export class ReliefRenderer {
 			this.textures.index,
 			0,
 		);
-		gl.readPixels(
-			col,
-			INDEX_HEIGHT - 1 - rowFromTop,
-			1,
-			1,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			this.pickPixel,
-		);
+		gl.readPixels(col, 2303 - rowFromTop, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pickPixel);
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		return [this.pickPixel[0], this.pickPixel[1], this.pickPixel[2]];
@@ -522,17 +835,30 @@ export class ReliefRenderer {
 		const gl = this.gl;
 		this.deleteTarget(this.content);
 		this.deleteTarget(this.scene);
+		this.deleteTarget(this.prior);
+		if (this.workerField) {
+			gl.deleteTexture(this.workerField.index);
+			gl.deleteTexture(this.workerField.shore);
+		}
+		if (this.localTerrain) gl.deleteTexture(this.localTerrain.texture);
+		if (this.midRelief) gl.deleteTexture(this.midRelief);
+		if (this.verticalContext) gl.deleteTexture(this.verticalContext);
 		if (this.pickFramebuffer) gl.deleteFramebuffer(this.pickFramebuffer);
 		if (this.textures) {
 			Object.values(this.textures).forEach((texture) => gl.deleteTexture(texture));
 		}
-		[this.relief, this.tide, this.display].forEach((pipeline) => {
+		[this.relief, this.tide, this.zoomRelief, this.zoomTide, this.display].forEach((pipeline) => {
 			if (pipeline) gl.deleteProgram(pipeline.program);
 		});
 		if (this.vertexBuffer) gl.deleteBuffer(this.vertexBuffer);
 		this.textures = null;
+		this.workerField = null;
+		this.localTerrain = null;
+		this.midRelief = null;
+		this.verticalContext = null;
 		this.content = null;
 		this.scene = null;
+		this.prior = null;
 		this.pickFramebuffer = null;
 		gl.getExtension('WEBGL_lose_context')?.loseContext();
 	}
