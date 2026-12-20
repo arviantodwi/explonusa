@@ -1,12 +1,14 @@
 import { loadMaskGraph, type MaskGraph } from './mask-graph';
 import { encodeRelief } from './relief';
-import { fetchTerrariumDetail, isRetryableTerrainError } from './tiles';
+import { fetchTerrariumDetail, fetchTerrariumTileRecord, isRetryableTerrainError } from './tiles';
+import { configureTileStore, isTileStoreEnabled, tileStoreStats } from './tile-store';
 import type { Rect } from './camera';
 import {
 	ZOOM_WORKER_PROTOCOL,
 	type MaskFieldJob,
 	type MaskWorkerRequest,
 	type MaskWorkerResponse,
+	type PrefetchTile,
 	type TerrainDetailResult,
 } from './zoom-protocol';
 
@@ -457,6 +459,9 @@ function computeField(
 const ctx = self as unknown as WorkerScope;
 let latest = 0;
 let controller: AbortController | null = null;
+let prefetchEnabled = true;
+let prefetchController: AbortController | null = null;
+let prefetchGeneration = 0;
 
 function postDetailUnavailable(job: MaskFieldJob, reason: string, retryable: boolean): void {
 	ctx.postMessage({
@@ -501,6 +506,80 @@ function requestDetail(job: MaskFieldJob, signal: AbortSignal): void {
 		});
 }
 
+function cancelPrefetch(): void {
+	prefetchGeneration++;
+	prefetchController?.abort();
+	prefetchController = null;
+}
+
+function startPrefetch(current: number, tiles: PrefetchTile[]): void {
+	cancelPrefetch();
+	if (!prefetchEnabled || !isTileStoreEnabled()) return;
+	const seen = new Set<string>();
+	const queue: PrefetchTile[] = [];
+	for (const tile of tiles) {
+		if (!tile || typeof tile !== 'object') continue;
+		const z = Math.floor(Number(tile.z));
+		const x = Math.floor(Number(tile.x));
+		const y = Math.floor(Number(tile.y));
+		if (!Number.isFinite(z) || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+		if (z < 0 || z > 30 || x < 0 || y < 0) continue;
+		const maxCoord = 2 ** z - 1;
+		if (x > maxCoord || y > maxCoord) continue;
+		const key = `${z}/${x}/${y}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		queue.push({ z, x, y });
+	}
+	if (!queue.length) return;
+	const generation = prefetchGeneration;
+	const abort = new AbortController();
+	prefetchController = abort;
+	const signal = abort.signal;
+	let cursor = 0;
+	let cached = 0;
+	let failed = 0;
+	let bytes = 0;
+	async function run(): Promise<void> {
+		while (!signal.aborted && generation === prefetchGeneration) {
+			const index = cursor++;
+			if (index >= queue.length) return;
+			const tile = queue[index];
+			try {
+				const record = await fetchTerrariumTileRecord(tile.z, tile.x, tile.y, signal, current);
+				if (signal.aborted || generation !== prefetchGeneration) return;
+				cached++;
+				bytes += record.bytes;
+			} catch (error) {
+				if (
+					signal.aborted ||
+					generation !== prefetchGeneration ||
+					(error as { name?: string } | null)?.name === 'AbortError'
+				) {
+					return;
+				}
+				failed++;
+			}
+		}
+	}
+	const workers = Array.from({ length: Math.min(2, queue.length) }, () => run());
+	void Promise.all(workers).then(
+		() => {
+			if (signal.aborted || generation !== prefetchGeneration) return;
+			if (prefetchController === abort) prefetchController = null;
+			ctx.postMessage({
+				type: 'prefetchDone',
+				protocol: ZOOM_WORKER_PROTOCOL,
+				current,
+				cached,
+				failed,
+				bytes,
+			});
+		},
+		() => undefined,
+	);
+}
+
 ctx.onmessage = ({ data }) => {
 	if (data.protocol !== ZOOM_WORKER_PROTOCOL) {
 		ctx.postMessage({
@@ -511,12 +590,60 @@ ctx.onmessage = ({ data }) => {
 		});
 		return;
 	}
+	if (data.type === 'cacheConfig') {
+		configureTileStore({
+			enabled: typeof data.enabled === 'boolean' ? data.enabled : undefined,
+			budgetBytes: typeof data.budgetBytes === 'number' ? data.budgetBytes : undefined,
+		});
+		if (typeof data.prefetchEnabled === 'boolean') prefetchEnabled = data.prefetchEnabled;
+		if (data.enabled === false || data.prefetchEnabled === false || !isTileStoreEnabled()) {
+			cancelPrefetch();
+		}
+		return;
+	}
+	if (data.type === 'cacheStats') {
+		const current = data.current;
+		const prefetchAtRequest = prefetchEnabled;
+		void tileStoreStats().then(
+			(stats) => {
+				ctx.postMessage({
+					type: 'cacheStats',
+					protocol: ZOOM_WORKER_PROTOCOL,
+					current,
+					stats: { ...stats, prefetchEnabled: prefetchAtRequest },
+				});
+			},
+			() => {
+				ctx.postMessage({
+					type: 'cacheStats',
+					protocol: ZOOM_WORKER_PROTOCOL,
+					current,
+					stats: {
+						enabled: isTileStoreEnabled(),
+						backend: 'memory',
+						entries: 0,
+						bytes: 0,
+						budgetBytes: 0,
+						prefetchEnabled: prefetchAtRequest,
+					},
+				});
+			},
+		);
+		return;
+	}
+	if (data.type === 'prefetchTiles') {
+		if (!data.tiles.length) cancelPrefetch();
+		else startPrefetch(data.current, data.tiles);
+		return;
+	}
 	if (data.type === 'cancel') {
+		cancelPrefetch();
 		latest = data.current;
 		controller?.abort();
 		return;
 	}
 	if (data.type !== 'masks' && data.type !== 'detail') return;
+	cancelPrefetch();
 	latest = data.current;
 	controller?.abort();
 	const abort = new AbortController();

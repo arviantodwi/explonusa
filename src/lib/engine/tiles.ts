@@ -1,4 +1,5 @@
 import type { Rect } from './camera';
+import { getTileStoreConfig, readTileFromStore, writeTileToStore } from './tile-store';
 
 export const TERRARIUM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
 export const TERRAIN_LON_ORIGIN = 90.953823;
@@ -15,10 +16,10 @@ const TILE_RETRY_BASE_MS = 400;
 const TILE_RETRY_MAX_MS = 30_000;
 const MAX_TILE_RETRY_STATES = 256;
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-const tileCache = new Map<string, Uint8Array>();
+const tileCache = new Map<string, TerrariumTileRecord>();
 
 interface PendingTile {
-	promise: Promise<Uint8Array>;
+	promise: Promise<TerrariumTileRecord>;
 	signal?: AbortSignal;
 }
 
@@ -75,6 +76,18 @@ export interface DecodedTerrariumTile {
 	rgb: Uint8Array;
 	/** Quantized relief input: 3.6 * sqrt(max(0, metres)), one byte per pixel. */
 	heights: Uint8Array;
+}
+
+export interface TerrariumTileRecord {
+	heights: Uint8Array;
+	/** Raw PNG byte length (memory LRU and persistent store accounting unit). */
+	bytes: number;
+}
+
+export interface TerrariumTileCoord {
+	z: number;
+	x: number;
+	y: number;
 }
 
 export function clearTerrariumCache(): void {
@@ -188,11 +201,77 @@ async function fetchTileWithTimeout(
 	}
 }
 
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (!signal) return promise;
+	if (signal.aborted) return Promise.reject(abortError());
+	return new Promise<T>((resolve, reject) => {
+		const onAbort = () => reject(abortError());
+		signal.addEventListener('abort', onAbort, { once: true });
+		promise.then(
+			(value) => {
+				signal.removeEventListener('abort', onAbort);
+				if (signal.aborted) reject(abortError());
+				else resolve(value);
+			},
+			(error) => {
+				signal.removeEventListener('abort', onAbort);
+				reject(error);
+			},
+		);
+	});
+}
+
+async function readStoredTile(key: string, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+	if (!getTileStoreConfig().enabled) return null;
+	if (signal?.aborted) throw abortError();
+	let stored: ArrayBuffer | null;
+	try {
+		stored = await raceWithAbort(
+			readTileFromStore(key).catch(() => null),
+			signal,
+		);
+	} catch (error) {
+		if (signal?.aborted || isAbortError(error)) throw abortError();
+		return null;
+	}
+	if (signal?.aborted) throw abortError();
+	return stored;
+}
+
+function rememberTerrariumTile(
+	key: string,
+	heights: Uint8Array,
+	bytes: number,
+): TerrariumTileRecord {
+	if (tileCache.has(key)) {
+		tileCache.delete(key);
+	} else if (tileCache.size >= MAX_CACHED_TILES) {
+		const oldest = tileCache.keys().next().value;
+		if (oldest !== undefined) tileCache.delete(oldest);
+	}
+	const record: TerrariumTileRecord = { heights, bytes };
+	tileCache.set(key, record);
+	return record;
+}
+
 async function fetchTerrariumTileTask(
 	key: string,
 	revision: number,
 	signal?: AbortSignal,
-): Promise<Uint8Array> {
+): Promise<TerrariumTileRecord> {
+	if (signal?.aborted) throw abortError();
+	const stored = await readStoredTile(key, signal);
+	if (stored) {
+		try {
+			const { heights } = await decodeTerrariumTile(stored);
+			if (signal?.aborted) throw abortError();
+			tileRetryState.delete(key);
+			return rememberTerrariumTile(key, heights, stored.byteLength);
+		} catch (error) {
+			if (signal?.aborted || isAbortError(error)) throw abortError();
+			// Corrupt or unsupported stored bytes are a miss; fall through to network.
+		}
+	}
 	await waitForTileRetry(key, signal);
 	if (signal?.aborted) throw abortError();
 	const url = `${TERRARIUM_URL}/${key}.png`;
@@ -208,14 +287,14 @@ async function fetchTerrariumTileTask(
 					response.status,
 				);
 			}
-			const { heights: data } = await decodeTerrariumTile(response.body);
-			if (tileCache.size >= MAX_CACHED_TILES) {
-				const oldest = tileCache.keys().next().value;
-				if (oldest !== undefined) tileCache.delete(oldest);
-			}
-			tileCache.set(key, data);
+			const { heights } = await decodeTerrariumTile(response.body);
+			if (signal?.aborted) throw abortError();
 			tileRetryState.delete(key);
-			return data;
+			const record = rememberTerrariumTile(key, heights, response.body.byteLength);
+			if (getTileStoreConfig().enabled) {
+				void writeTileToStore(key, response.body, response.body.byteLength);
+			}
+			return record;
 		} catch (error) {
 			if (signal?.aborted || isAbortError(error)) throw abortError();
 			if (error instanceof TerrainFetchError) {
@@ -401,20 +480,25 @@ export async function decodeTerrariumTile(
 	return { width, height, rgb, heights: decodeTilePixels(rgb) };
 }
 
-/** Fetch one Mapzen Terrarium tile, decode it exactly, LRU-cache 150 tiles. */
-export function fetchTerrariumTile(
+/**
+ * Fetch one Mapzen Terrarium tile with memory LRU -> persistent store ->
+ * network read-through. Shared pending entries sit above every storage hop so
+ * concurrent same-signal consumers share one store read/network fetch and one
+ * write-through.
+ */
+export function fetchTerrariumTileRecord(
 	z: number,
 	x: number,
 	y: number,
 	signal?: AbortSignal,
 	revision = 0,
-): Promise<Uint8Array> {
+): Promise<TerrariumTileRecord> {
 	const key = `${z}/${x}/${y}`;
 	const cached = tileCache.get(key);
 	if (cached) {
 		tileCache.delete(key);
 		tileCache.set(key, cached);
-		return Promise.resolve(cached);
+		return Promise.resolve({ heights: cached.heights, bytes: cached.bytes });
 	}
 	const pending = pendingTiles.get(key);
 	if (pending && pending.signal === signal && !pending.signal?.aborted) {
@@ -432,8 +516,184 @@ export function fetchTerrariumTile(
 	return promise;
 }
 
+/** Fetch one Mapzen Terrarium tile, decode it exactly, LRU-cache 150 tiles. */
+export function fetchTerrariumTile(
+	z: number,
+	x: number,
+	y: number,
+	signal?: AbortSignal,
+	revision = 0,
+): Promise<Uint8Array> {
+	return fetchTerrariumTileRecord(z, x, y, signal, revision).then((record) => record.heights);
+}
+
 function mercatorV(lat: number): number {
 	return 0.5 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI);
+}
+
+function uAtLon(lon: number, z: number): number {
+	return (lon / 360 + 0.5) * 2 ** z;
+}
+
+function vAtLat(lat: number, z: number): number {
+	return mercatorV(lat) * 2 ** z;
+}
+
+function clampMaxPrefetchTiles(maxTiles: number): number {
+	if (!Number.isFinite(maxTiles)) return MAX_TILE_BUDGET;
+	return Math.max(0, Math.floor(maxTiles));
+}
+
+function clampTileIndex(value: number, max: number): number {
+	return Math.min(max, Math.max(0, value));
+}
+
+interface TerrariumLayoutInternal {
+	z: number;
+	xStart: number;
+	xEnd: number;
+	yStart: number;
+	yEnd: number;
+	u0: number;
+	u1: number;
+	v0: number;
+	v1: number;
+	lonL: number;
+	lonR: number;
+	latT: number;
+	latB: number;
+	tiles: TerrariumTileCoord[];
+}
+
+function computeTerrariumLayout(view: Rect, w: number, h: number): TerrariumLayoutInternal | null {
+	const [left, top, width, height] = view;
+	const lonL = lonForWorldX(left);
+	const lonR = lonForWorldX(left + width);
+	const latT = latForWorldY(top);
+	const latB = latForWorldY(top + height);
+	let chosen = -1;
+	for (let z = 12; z >= 8; z--) {
+		const u0 = uAtLon(lonL, z);
+		const u1 = uAtLon(lonR, z);
+		const v0 = vAtLat(latT, z);
+		const v1 = vAtLat(latB, z);
+		const tw = (u1 - u0) * TILE_SIZE;
+		const th = (v1 - v0) * TILE_SIZE;
+		const tileCount = (Math.ceil(u1) - Math.floor(u0)) * (Math.ceil(v1) - Math.floor(v0));
+		if (tw > w || th > h || tileCount > MAX_TILE_BUDGET) continue;
+		chosen = z;
+		break;
+	}
+	if (chosen < 8) return null;
+	const z = chosen;
+	const u0 = uAtLon(lonL, z);
+	const u1 = uAtLon(lonR, z);
+	const v0 = vAtLat(latT, z);
+	const v1 = vAtLat(latB, z);
+	const xStart = Math.floor(u0);
+	const xEnd = Math.ceil(u1);
+	const yStart = Math.floor(v0);
+	const yEnd = Math.ceil(v1);
+	const tiles: TerrariumTileCoord[] = [];
+	for (let y = yStart; y < yEnd; y++) {
+		for (let x = xStart; x < xEnd; x++) tiles.push({ z, x, y });
+	}
+	if (tiles.length > MAX_TILE_BUDGET) return null;
+	return { z, xStart, xEnd, yStart, yEnd, u0, u1, v0, v1, lonL, lonR, latT, latB, tiles };
+}
+
+/** Deterministic detail tile layout at the chosen z8..z12 zoom (row-major order). */
+export function terrariumDetailLayout(
+	view: Rect,
+	w: number,
+	h: number,
+): { z: number; tiles: TerrariumTileCoord[] } | null {
+	const layout = computeTerrariumLayout(view, w, h);
+	if (!layout) return null;
+	return { z: layout.z, tiles: layout.tiles };
+}
+
+/**
+ * Parent-zoom pyramid tiles (chosen z-1 down to max(8, z-2)) clipped to the
+ * same view geo bbox. The target crop itself is not duplicated because the
+ * normal field detail job already fetches it.
+ */
+export function terrariumParentTiles(
+	view: Rect,
+	w: number,
+	h: number,
+	maxTiles: number = MAX_TILE_BUDGET,
+): TerrariumTileCoord[] {
+	const limit = clampMaxPrefetchTiles(maxTiles);
+	if (limit <= 0) return [];
+	const layout = computeTerrariumLayout(view, w, h);
+	if (!layout) return [];
+	const out: TerrariumTileCoord[] = [];
+	const seen = new Set<string>();
+	const minZ = Math.max(8, layout.z - 2);
+	for (let pz = layout.z - 1; pz >= minZ; pz--) {
+		const maxCoord = 2 ** pz - 1;
+		const xStart = clampTileIndex(Math.floor(uAtLon(layout.lonL, pz)), maxCoord);
+		const xEnd = clampTileIndex(Math.ceil(uAtLon(layout.lonR, pz)), maxCoord + 1);
+		const yStart = clampTileIndex(Math.floor(vAtLat(layout.latT, pz)), maxCoord);
+		const yEnd = clampTileIndex(Math.ceil(vAtLat(layout.latB, pz)), maxCoord + 1);
+		for (let y = yStart; y < yEnd; y++) {
+			for (let x = xStart; x < xEnd; x++) {
+				const key = `${pz}/${x}/${y}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				out.push({ z: pz, x, y });
+				if (out.length >= limit) return out;
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * One-tile border ring around the detail layout crop at its chosen zoom:
+ * top row, bottom row, then left/right sides, clamped to the world tile range
+ * and excluding the current crop tiles.
+ */
+export function terrariumNeighborRingTiles(
+	view: Rect,
+	w: number,
+	h: number,
+	maxTiles: number = MAX_TILE_BUDGET,
+): TerrariumTileCoord[] {
+	const limit = clampMaxPrefetchTiles(maxTiles);
+	if (limit <= 0) return [];
+	const layout = computeTerrariumLayout(view, w, h);
+	if (!layout) return [];
+	const { z, xStart, xEnd, yStart, yEnd } = layout;
+	const maxCoord = 2 ** z - 1;
+	const out: TerrariumTileCoord[] = [];
+	const seen = new Set<string>();
+	const add = (x: number, y: number): boolean => {
+		if (out.length >= limit) return false;
+		if (x < 0 || y < 0 || x > maxCoord || y > maxCoord) return true;
+		if (x >= xStart && x < xEnd && y >= yStart && y < yEnd) return true;
+		const key = `${z}/${x}/${y}`;
+		if (seen.has(key)) return true;
+		seen.add(key);
+		out.push({ z, x, y });
+		return out.length < limit;
+	};
+	if (yStart - 1 >= 0) {
+		for (let x = Math.max(0, xStart - 1); x <= Math.min(maxCoord, xEnd); x++) {
+			if (!add(x, yStart - 1)) return out;
+		}
+	}
+	if (yEnd <= maxCoord) {
+		for (let x = Math.max(0, xStart - 1); x <= Math.min(maxCoord, xEnd); x++) {
+			if (!add(x, yEnd)) return out;
+		}
+	}
+	for (let y = Math.max(0, yStart); y <= Math.min(maxCoord, yEnd - 1); y++) {
+		if (!add(xStart - 1, y)) return out;
+		if (!add(xEnd, y)) return out;
+	}
+	return out;
 }
 
 /**
@@ -446,46 +706,19 @@ export async function fetchTerrariumDetail(
 	job: TerrariumDetailJob,
 	signal?: AbortSignal,
 ): Promise<TerrariumDetail | null> {
+	const layout = computeTerrariumLayout(job.view, job.w, job.h);
+	if (!layout) return null;
 	const [left, top, width, height] = job.view;
 	const right = left + width;
 	const bottom = top + height;
-	const lonL = lonForWorldX(left);
-	const lonR = lonForWorldX(right);
-	const latT = latForWorldY(top);
-	const latB = latForWorldY(bottom);
-	const uAt = (lon: number, z: number) => (lon / 360 + 0.5) * 2 ** z;
-	const vAt = (lat: number, z: number) => mercatorV(lat) * 2 ** z;
-
-	let chosen = -1;
-	for (let z = 12; z >= 8; z--) {
-		const u0 = uAt(lonL, z);
-		const u1 = uAt(lonR, z);
-		const v0 = vAt(latT, z);
-		const v1 = vAt(latB, z);
-		const tw = (u1 - u0) * TILE_SIZE;
-		const th = (v1 - v0) * TILE_SIZE;
-		const tileCount = (Math.ceil(u1) - Math.floor(u0)) * (Math.ceil(v1) - Math.floor(v0));
-		if (tw > job.w || th > job.h || tileCount > MAX_TILE_BUDGET) continue;
-		chosen = z;
-		break;
-	}
-	if (chosen < 8) return null;
-
-	const z = chosen;
-	const u = (x: number) => uAt(lonForWorldX(x), z);
-	const v = (y: number) => vAt(latForWorldY(y), z);
+	const z = layout.z;
+	const u = (x: number) => uAtLon(lonForWorldX(x), z);
+	const v = (y: number) => vAtLat(latForWorldY(y), z);
 	const u0 = u(left);
 	const u1 = u(right);
 	const v0 = v(top);
 	const v1 = v(bottom);
-	const xStart = Math.floor(u0);
-	const xEnd = Math.ceil(u1);
-	const yStart = Math.floor(v0);
-	const yEnd = Math.ceil(v1);
-	const queue: Array<[number, number]> = [];
-	for (let y = yStart; y < yEnd; y++) {
-		for (let x = xStart; x < xEnd; x++) queue.push([x, y]);
-	}
+	const queue: Array<[number, number]> = layout.tiles.map((tile) => [tile.x, tile.y]);
 	if (queue.length > MAX_TILE_BUDGET) return null;
 
 	const tiles = new Map<number, Uint8Array>();

@@ -25,6 +25,7 @@ export default defineConfig({
 		svelte: true,
 		ignorePatterns: [
 			'.svelte-kit/**',
+			'.openchamber/**',
 			'build/**',
 			'playwright-report/**',
 			'test-results/**',

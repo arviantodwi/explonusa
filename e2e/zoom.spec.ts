@@ -2,7 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
-import { decodeTerrariumTile, decodeTilePixels } from '../src/lib/engine/tiles';
+import { paddedFieldRect, viewRectBig } from '../src/lib/engine/big-world';
+import { cameraForPoint, limitCamera, viewForCamera, type Rect } from '../src/lib/engine/camera';
+import {
+	decodeTerrariumTile,
+	decodeTilePixels,
+	terrariumDetailLayout,
+	terrariumNeighborRingTiles,
+	terrariumParentTiles,
+} from '../src/lib/engine/tiles';
 import {
 	breakMidRelief,
 	breakTerrarium,
@@ -1506,5 +1514,624 @@ test.describe('Terrarium PNG tile decoding', () => {
 			decodeTerrariumTile(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0])),
 		).rejects.toThrow();
 		await expect(decodeTerrariumTile(realBytes.slice(0, realBytes.length - 24))).rejects.toThrow();
+	});
+});
+
+test.describe('Persistent Terrarium tile cache', () => {
+	test.use({
+		viewport: { width: 1600, height: 960 },
+		deviceScaleFactor: 1,
+		reducedMotion: 'reduce',
+	});
+
+	const CACHE_CAMERA = { x: 625, y: 373, z: 16.95 };
+	const CACHE_CAMERA_STRING = '625.0000,373.0000,16.9500';
+
+	interface CacheStatsSnapshot {
+		enabled: boolean;
+		backend: string;
+		entries: number;
+		bytes: number;
+		budgetBytes: number;
+		prefetchEnabled: boolean;
+	}
+
+	interface ViewSnapshot {
+		camera: { x: number; y: number; z: number };
+		fieldRect: [number, number, number, number];
+		fieldWidth: number;
+		fieldHeight: number;
+	}
+
+	async function cacheStats(page: Page): Promise<CacheStatsSnapshot> {
+		return page.evaluate(() => {
+			const hook = (
+				window as unknown as {
+					__explonusaTileCache: { stats: () => Promise<CacheStatsSnapshot> };
+				}
+			).__explonusaTileCache;
+			return hook.stats();
+		});
+	}
+
+	async function viewSnapshot(page: Page): Promise<ViewSnapshot> {
+		return page.evaluate(() => {
+			const view = (
+				window as unknown as {
+					__explonusaMap: {
+						getView: () => {
+							camera: { x: number; y: number; z: number };
+							fieldRect?: [number, number, number, number];
+							fieldWidth?: number;
+							fieldHeight?: number;
+						};
+					};
+				}
+			).__explonusaMap.getView();
+			return {
+				camera: view.camera,
+				fieldRect: view.fieldRect ?? [0, 0, 1, 1],
+				fieldWidth: view.fieldWidth ?? 0,
+				fieldHeight: view.fieldHeight ?? 0,
+			};
+		});
+	}
+
+	function requestedTileKeys(urls: string[]): Set<string> {
+		const keys = new Set<string>();
+		for (const url of urls) {
+			const key = tileKeyFromUrl(url);
+			if (key) keys.add(key);
+		}
+		return keys;
+	}
+
+	function tileKeyFromUrl(url: string): string | null {
+		const match = url.match(/terrarium\/(\d+)\/(\d+)\/(\d+)\.png$/);
+		return match ? `${match[1]}/${match[2]}/${match[3]}` : null;
+	}
+
+	function fieldTargetDims(width = 1600, height = 960): { w: number; h: number } {
+		const padding = 1.11;
+		let w = Math.max(4, Math.round(width * padding));
+		let h = Math.max(4, Math.round(height * padding));
+		const cap = 2640;
+		const max = Math.max(w, h);
+		if (max > cap) {
+			const factor = cap / max;
+			w = Math.max(4, Math.round(w * factor));
+			h = Math.max(4, Math.round(h * factor));
+		}
+		return { w, h };
+	}
+
+	function expectedFieldTiles(view: ViewSnapshot): {
+		destination: string[];
+		parent: string[];
+		all: string[];
+	} {
+		return expectedFieldTilesFor(view.fieldRect, view.fieldWidth, view.fieldHeight);
+	}
+
+	function expectedFieldTilesFor(
+		fieldRect: Rect,
+		fieldWidth: number,
+		fieldHeight: number,
+	): {
+		destination: string[];
+		parent: string[];
+		all: string[];
+	} {
+		const layout = terrariumDetailLayout(fieldRect, fieldWidth, fieldHeight);
+		expect(layout).not.toBeNull();
+		const destination = (layout?.tiles ?? []).map((tile) => `${tile.z}/${tile.x}/${tile.y}`);
+		const parent = terrariumParentTiles(fieldRect, fieldWidth, fieldHeight, 66).map(
+			(tile) => `${tile.z}/${tile.x}/${tile.y}`,
+		);
+		return { destination, parent, all: [...new Set([...destination, ...parent])] };
+	}
+
+	function focusedFieldRect(x: number, y: number, z: number): Rect {
+		const width = 1600;
+		const height = 960;
+		const inset = { top: 92, right: 96, bottom: 112, left: 72 };
+		const target = cameraForPoint(x, y, z, inset, width, height, 160);
+		const limited = limitCamera(target, width, height, 160);
+		const view = viewForCamera(limited, width, height, 160);
+		return paddedFieldRect(viewRectBig(view), 0.055);
+	}
+
+	async function stubCountingTerrarium(
+		page: Page,
+		requests: string[],
+		delay: { ms: number; predicate?: (url: string) => boolean },
+	): Promise<void> {
+		const body = terrariumTilePng();
+		await page.route(
+			'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**',
+			async (route) => {
+				const url = route.request().url();
+				requests.push(url);
+				if (delay.ms > 0 && (!delay.predicate || delay.predicate(url))) {
+					await new Promise((resolve) => setTimeout(resolve, delay.ms));
+				}
+				try {
+					await route.fulfill({ status: 200, contentType: 'image/png', body });
+				} catch {
+					// The worker aborted this request after a newer focus superseded it.
+				}
+			},
+		);
+	}
+
+	test('warm reloaded session serves local terrain from the persistent store without tile requests', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const tileRequests: string[] = [];
+		await stubCountingTerrarium(page, tileRequests, { ms: 0 });
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQ4Camera(page, CACHE_CAMERA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === CACHE_CAMERA_STRING &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '',
+			40_000,
+		);
+		const firstKeys = requestedTileKeys(tileRequests);
+		expect(firstKeys.size).toBeGreaterThan(0);
+		await expect
+			.poll(
+				async () => {
+					const stats = await cacheStats(page);
+					return (
+						stats.enabled &&
+						stats.backend === 'indexeddb' &&
+						stats.entries >= firstKeys.size &&
+						stats.bytes > 0
+					);
+				},
+				{ timeout: 15_000 },
+			)
+			.toBe(true);
+
+		tileRequests.length = 0;
+		await page.reload();
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQ4Camera(page, CACHE_CAMERA);
+		const warm = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === CACHE_CAMERA_STRING &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '',
+			40_000,
+		);
+		expect(warm['data-field-rect']).not.toBe('');
+		expect(tileRequests).toEqual([]);
+		console.log(
+			'tile-cache-warm',
+			JSON.stringify({ coldRequests: firstKeys.size, warmRequests: 0 }),
+		);
+		const warmStats = await cacheStats(page);
+		expect(warmStats.enabled).toBe(true);
+		expect(warmStats.backend).toBe('indexeddb');
+		expect(warmStats.entries).toBeGreaterThanOrEqual(firstKeys.size);
+		expect(warmStats.bytes).toBeGreaterThan(0);
+		expect(errors).toEqual([]);
+	});
+
+	test('focus warms destination crop plus parent pyramid and a second focus supersedes the queue', async ({
+		page,
+	}) => {
+		test.setTimeout(180_000);
+		const errors = collectErrors(page);
+		const tileRequests: string[] = [];
+		const delay: { ms: number; predicate?: (url: string) => boolean } = { ms: 0 };
+		await stubCountingTerrarium(page, tileRequests, delay);
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		const focus = async (x: number, y: number, z: number) => {
+			await page.evaluate(
+				({ x, y, z }) => {
+					(
+						window as unknown as {
+							__explonusaMap: {
+								focusPoint: (x: number, y: number, z: number, options: { ms: number }) => void;
+							};
+						}
+					).__explonusaMap.focusPoint(x, y, z, { ms: 0 });
+				},
+				{ x, y, z },
+			);
+		};
+		const waitForRequested = async (keys: string[], timeout = 30_000) => {
+			await expect
+				.poll(() => keys.every((key) => requestedTileKeys(tileRequests).has(key)), {
+					timeout,
+					intervals: [100],
+				})
+				.toBe(true);
+		};
+
+		// Phase 1: focus A settles local terrain. The normal detail job fetches the
+		// destination crop and the focus prefetch warms parent pyramid tiles.
+		await focus(625, 373, 24);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-field-z'] === '24.0000' &&
+				data['data-terrain-error'] === '',
+			40_000,
+		);
+		const viewA = await viewSnapshot(page);
+		const expectedA = expectedFieldTiles(viewA);
+		expect(expectedA.destination.length).toBeGreaterThan(0);
+		expect(expectedA.parent.length).toBeGreaterThan(0);
+		expect(expectedA.all.length).toBeLessThanOrEqual(66);
+		expect(
+			expectedA.parent.every((key) => {
+				const z = Number(key.split('/')[0]);
+				return z >= 8 && z <= 12;
+			}),
+		).toBe(true);
+		await waitForRequested(expectedA.all);
+		const keysA = requestedTileKeys(tileRequests);
+		expect(expectedA.all.every((key) => keysA.has(key))).toBe(true);
+		expect(keysA.size).toBeLessThanOrEqual(66);
+
+		// Phase 2: delay only B's tile URLs so B begins streaming, then focus C
+		// supersedes it well before B's first wave can complete.
+		const rectA = (await attrs(page))['data-field-rect'];
+		const dims = fieldTargetDims();
+		const bFieldRect = focusedFieldRect(715.8333, 631.5, 24);
+		const expectedB = expectedFieldTilesFor(bFieldRect, dims.w, dims.h);
+		expect(expectedB.all.length).toBeGreaterThan(0);
+		const delayedB = new Set(expectedB.all);
+		tileRequests.length = 0;
+		delay.ms = 1600;
+		delay.predicate = (url) => {
+			const key = tileKeyFromUrl(url);
+			return key !== null && delayedB.has(key);
+		};
+		await focus(715.8333, 631.5, 24);
+		await expect
+			.poll(() => requestedTileKeys(tileRequests).size, { timeout: 15_000, intervals: [20] })
+			.toBeGreaterThan(0);
+		await focus(830.68, 469.2474, 24);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-source'] === 'worker' &&
+				data['data-field-rect'] !== rectA &&
+				data['data-field-z'] === '24.0000' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '',
+			45_000,
+		);
+		const viewC = await viewSnapshot(page);
+		expect(viewC.fieldWidth).toBe(dims.w);
+		expect(viewC.fieldHeight).toBe(dims.h);
+		const expectedC = expectedFieldTiles(viewC);
+		expect(viewC.camera.x).toBeGreaterThan(800);
+		expect(expectedC.all.length).toBeLessThanOrEqual(66);
+		await waitForRequested(expectedC.all);
+		const keysPhase2 = requestedTileKeys(tileRequests);
+		expect(expectedC.destination.every((key) => keysPhase2.has(key))).toBe(true);
+		expect(expectedC.parent.every((key) => keysPhase2.has(key))).toBe(true);
+		const bRequested = expectedB.all.filter((key) => keysPhase2.has(key));
+		expect(bRequested.length).toBeGreaterThan(0);
+		expect(bRequested.length).toBeLessThan(expectedB.all.length);
+		expect(keysPhase2.size).toBeLessThanOrEqual(66);
+		console.log(
+			'tile-cache-focus',
+			JSON.stringify({
+				phaseA: {
+					destination: expectedA.destination.length,
+					parent: expectedA.parent.length,
+					total: expectedA.all.length,
+				},
+				phaseB: {
+					supersededExpected: expectedB.all.length,
+					supersededRequested: bRequested.length,
+					destination: expectedC.destination.length,
+					parent: expectedC.parent.length,
+					total: expectedC.all.length,
+				},
+				phase2Unique: keysPhase2.size,
+			}),
+		);
+		const countAfterC = tileRequests.length;
+		await page.waitForTimeout(600);
+		expect(tileRequests.length).toBe(countAfterC);
+		expect(errors).toEqual([]);
+	});
+
+	test('settled view fetches one neighbor ring after a real gesture and does not repeat', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const tileRequests: string[] = [];
+		await stubCountingTerrarium(page, tileRequests, { ms: 0 });
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQ4Camera(page, { x: 625, y: 373, z: 29.19 });
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '625.0000,373.0000,29.1900' &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-terrain-step'] === '0.125000' &&
+				data['data-resolve'] === '1.0000' &&
+				data['data-prior-active'] === 'false',
+			45_000,
+		);
+		const view = await viewSnapshot(page);
+		const layout = terrariumDetailLayout(view.fieldRect, view.fieldWidth, view.fieldHeight);
+		expect(layout?.z).toBe(10);
+		const expectedRing = terrariumNeighborRingTiles(
+			view.fieldRect,
+			view.fieldWidth,
+			view.fieldHeight,
+			66,
+		);
+		expect(expectedRing.length).toBeGreaterThan(0);
+		const ringKeys = expectedRing.map((tile) => `${tile.z}/${tile.x}/${tile.y}`);
+		console.log('tile-cache-idle-ring', JSON.stringify({ z: layout?.z, ring: ringKeys.length }));
+		const before = requestedTileKeys(tileRequests);
+		expect(ringKeys.some((key) => before.has(key))).toBe(false);
+		const beforeCount = tileRequests.length;
+
+		// A tiny >5 px drag inside valid coverage arms prefetch without a refill.
+		await page.mouse.move(800, 480);
+		await page.mouse.down();
+		await page.mouse.move(807, 480, { steps: 2 });
+		await page.mouse.up();
+		await expect
+			.poll(() => ringKeys.every((key) => requestedTileKeys(tileRequests).has(key)), {
+				timeout: 15_000,
+				intervals: [100],
+			})
+			.toBe(true);
+		const afterRing = requestedTileKeys(tileRequests);
+		const newKeys = [...afterRing].filter((key) => !before.has(key)).sort();
+		expect(newKeys).toEqual([...ringKeys].sort());
+		expect(tileRequests.length).toBe(beforeCount + ringKeys.length);
+		const countAfterRing = tileRequests.length;
+		await page.waitForTimeout(2500);
+		expect(tileRequests.length).toBe(countAfterRing);
+		const values = await attrs(page);
+		expect(values['data-terrain-source']).toBe('local');
+		expect(values['data-terrain-z']).toBe('10');
+		expect(values['data-terrain-step']).toBe('0.125000');
+		expect(values['data-field-requested']).toBe('1');
+		expect(errors).toEqual([]);
+	});
+
+	test('tile store budget evicts oldest entries and dev hook setBudget evicts cached tiles', async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const errors = collectErrors(page);
+		const tileRequests: string[] = [];
+		await stubCountingTerrarium(page, tileRequests, { ms: 0 });
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQ4Camera(page, CACHE_CAMERA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000',
+			40_000,
+		);
+		const initial = await cacheStats(page);
+		expect(initial.enabled).toBe(true);
+		expect(initial.backend).toBe('indexeddb');
+		expect(initial.entries).toBeGreaterThan(0);
+		expect(initial.bytes).toBeGreaterThan(0);
+		expect(initial.budgetBytes).toBe(500 * 1024 * 1024);
+		await page.evaluate(() => {
+			(
+				window as unknown as {
+					__explonusaTileCache: { setBudget: (mb: number) => void };
+				}
+			).__explonusaTileCache.setBudget(0);
+		});
+		await expect
+			.poll(
+				async () => {
+					const stats = await cacheStats(page);
+					return `${stats.enabled}:${stats.backend}:${stats.entries}:${stats.bytes}:${stats.budgetBytes}`;
+				},
+				{ timeout: 15_000 },
+			)
+			.toBe('true:indexeddb:0:0:0');
+
+		const storePath = ['/src/lib/engine', 'tile-store.ts'].join('/');
+		const direct = await page.evaluate(async (path) => {
+			const store = (await import(/* @vite-ignore */ path)) as {
+				configureTileStore: (config: { enabled?: boolean; budgetBytes?: number }) => void;
+				writeTileToStore: (key: string, bytes: ArrayBuffer, size?: number) => Promise<void>;
+				readTileFromStore: (key: string) => Promise<ArrayBuffer | null>;
+				tileStoreStats: () => Promise<{
+					enabled: boolean;
+					backend: string;
+					entries: number;
+					bytes: number;
+					budgetBytes: number;
+				}>;
+			};
+			store.configureTileStore({ enabled: true, budgetBytes: 250 });
+			const make = (fill: number) => {
+				const buffer = new ArrayBuffer(100);
+				new Uint8Array(buffer).fill(fill);
+				return buffer;
+			};
+			const keys = ['budget/a', 'budget/b', 'budget/c', 'budget/d'];
+			for (let i = 0; i < keys.length; i++) {
+				await store.writeTileToStore(keys[i], make(i + 1), 100);
+			}
+			const stats = await store.tileStoreStats();
+			const reads: Array<number | null> = [];
+			for (const key of keys) {
+				const value = await store.readTileFromStore(key);
+				reads.push(value ? new Uint8Array(value)[0] : null);
+			}
+			return { stats, reads };
+		}, storePath);
+		expect(direct.stats).toEqual({
+			enabled: true,
+			backend: 'indexeddb',
+			entries: 2,
+			bytes: 200,
+			budgetBytes: 250,
+		});
+		expect(direct.reads).toEqual([null, null, 3, 4]);
+		console.log(
+			'tile-cache-budget',
+			JSON.stringify({
+				initialEntries: initial.entries,
+				initialBytes: initial.bytes,
+				directEntries: direct.stats.entries,
+				directBytes: direct.stats.bytes,
+			}),
+		);
+		expect(errors).toEqual([]);
+	});
+
+	test('disabled cache skips persistence across reload and unavailable IndexedDB falls back to memory', async ({
+		page,
+	}) => {
+		test.setTimeout(180_000);
+		const errors = collectErrors(page);
+		const tileRequests: string[] = [];
+		await stubCountingTerrarium(page, tileRequests, { ms: 0 });
+		await page.goto('/explore');
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await page.evaluate(() => {
+			(
+				window as unknown as {
+					__explonusaTileCache: { disable: () => void };
+				}
+			).__explonusaTileCache.disable();
+		});
+		const disabledBeforeZoom = await cacheStats(page);
+		expect(disabledBeforeZoom.enabled).toBe(false);
+		expect(disabledBeforeZoom.entries).toBe(0);
+		expect(disabledBeforeZoom.bytes).toBe(0);
+		await setQ4Camera(page, CACHE_CAMERA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === CACHE_CAMERA_STRING &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '',
+			40_000,
+		);
+		const firstKeys = [...requestedTileKeys(tileRequests)].sort();
+		expect(firstKeys.length).toBeGreaterThan(0);
+		const disabledStats = await cacheStats(page);
+		expect(disabledStats.enabled).toBe(false);
+		expect(disabledStats.entries).toBe(0);
+		expect(disabledStats.bytes).toBe(0);
+		expect(errors).toEqual([]);
+
+		tileRequests.length = 0;
+		await page.reload();
+		await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQ4Camera(page, CACHE_CAMERA);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === CACHE_CAMERA_STRING &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '',
+			40_000,
+		);
+		const secondKeys = [...requestedTileKeys(tileRequests)].sort();
+		expect(secondKeys).toEqual(firstKeys);
+		expect(errors).toEqual([]);
+
+		const tab = await page.context().newPage();
+		const tabErrors = collectErrors(tab);
+		const tabRequests: string[] = [];
+		await stubCountingTerrarium(tab, tabRequests, { ms: 0 });
+		await tab.route(/\/masks\.worker\.ts\?worker_file&type=module/, async (route) => {
+			const response = await route.fetch();
+			const body = await response.text();
+			await route.fulfill({
+				response,
+				body: `Object.defineProperty(self, 'indexedDB', { value: undefined, configurable: true });\n${body}`,
+			});
+		});
+		await tab.goto('/explore');
+		await expect(tab.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 90_000 });
+		await setQ4Camera(tab, CACHE_CAMERA);
+		await waitForAttrs(
+			tab,
+			(data) =>
+				data['data-camera'] === CACHE_CAMERA_STRING &&
+				data['data-zoom-mode'] === 'zoom' &&
+				data['data-field-source'] === 'worker' &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-terrain-z'] === '9' &&
+				data['data-terrain-step'] === '0.250000' &&
+				data['data-terrain-error'] === '',
+			40_000,
+		);
+		await expect
+			.poll(
+				async () => {
+					const stats = await cacheStats(tab);
+					return `${stats.enabled}:${stats.backend}:${stats.entries > 0}:${stats.bytes > 0}`;
+				},
+				{ timeout: 15_000 },
+			)
+			.toBe('true:memory:true:true');
+		const memoryStats = await cacheStats(tab);
+		console.log(
+			'tile-cache-disabled',
+			JSON.stringify({
+				tiles: firstKeys.length,
+				reloadTiles: secondKeys.length,
+				memoryEntries: memoryStats.entries,
+				memoryBytes: memoryStats.bytes,
+			}),
+		);
+		expect(tabRequests.length).toBeGreaterThan(0);
+		expect(tabErrors).toEqual([]);
+		await tab.close();
 	});
 });

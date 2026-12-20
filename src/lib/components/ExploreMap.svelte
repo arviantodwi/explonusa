@@ -83,12 +83,32 @@
 		discovery.setEngine(map);
 		if (discovery.selected) map.setSelected(discovery.selected);
 		if (import.meta.env.DEV) {
-			(window as unknown as { __explonusaMap?: MapEngine }).__explonusaMap = map;
+			const devWindow = window as unknown as {
+				__explonusaMap?: MapEngine;
+				__explonusaTileCache?: {
+					disable: () => void;
+					disablePrefetch: () => void;
+					setBudget: (mb: number) => void;
+					stats: () => ReturnType<MapEngine['getTileCacheStats']>;
+				};
+			};
+			devWindow.__explonusaMap = map;
+			devWindow.__explonusaTileCache = {
+				disable: () => map.setTileCacheEnabled(false),
+				disablePrefetch: () => map.setTilePrefetchEnabled(false),
+				setBudget: (mb: number) => map.setTileCacheBudgetBytes(Math.max(0, mb) * 1024 * 1024),
+				stats: () => map.getTileCacheStats(),
+			};
 		}
 		map.ready.catch(() => undefined);
 		return () => {
 			if (import.meta.env.DEV) {
-				delete (window as unknown as { __explonusaMap?: MapEngine }).__explonusaMap;
+				const devWindow = window as unknown as {
+					__explonusaMap?: MapEngine;
+					__explonusaTileCache?: unknown;
+				};
+				delete devWindow.__explonusaMap;
+				delete devWindow.__explonusaTileCache;
 			}
 			discovery.setEngine(null);
 			engine = null;

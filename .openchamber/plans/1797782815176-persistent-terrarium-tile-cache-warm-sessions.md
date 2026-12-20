@@ -6,10 +6,10 @@
 
 ## Steps
 
-- [ ] Add `tile-store.ts` IndexedDB store (500 MB raw-byte LRU, silent fallback) and wire read/write-through into `tiles.ts` with the dev-only test hook
-- [ ] Bump worker protocol to 3 with a lowest-priority `prefetchTiles` job, engine focus-pyramid and idle-neighbor-ring triggers, gesture gating, and save-data/hidden/destroy handling
-- [ ] Add deterministic e2e coverage for warm hits, focus pyramid, idle ring, budget eviction, and disabled-store fallback
-- [ ] Update project docs and verify `pnpm check`, full `pnpm test:e2e`, and `pnpm build`
+- [x] Add `tile-store.ts` IndexedDB store (500 MB raw-byte LRU, silent fallback) and wire read/write-through into `tiles.ts` with the dev-only test hook
+- [x] Bump worker protocol to 3 with a lowest-priority `prefetchTiles` job, engine focus-pyramid and idle-neighbor-ring triggers, gesture gating, and save-data/hidden/destroy handling
+- [x] Add deterministic e2e coverage for warm hits, focus pyramid, idle ring, budget eviction, and disabled-store fallback
+- [x] Update project docs and verify `pnpm check`, full `pnpm test:e2e`, and `pnpm build`
 
 ## Goals and non-goals
 

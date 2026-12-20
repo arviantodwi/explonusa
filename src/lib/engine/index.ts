@@ -32,7 +32,9 @@ import {
 import {
 	type MaskFieldJob,
 	type MaskFieldResult,
+	type PrefetchTile,
 	type TerrainDetailResult,
+	type TileCacheStats,
 	RefinementPipeline,
 } from './refinement';
 import {
@@ -42,8 +44,11 @@ import {
 	type ZoomReliefTerrainLayer,
 	type ZoomTideFieldLayer,
 } from './renderer';
+import { DEFAULT_TILE_STORE_BUDGET_BYTES, clampTileStoreBudgetBytes } from './tile-store';
+import { terrariumNeighborRingTiles, terrariumParentTiles } from './tiles';
 
 export type { Camera, Inset, MapView, Rect, RegionHit } from './camera';
+export type { PrefetchTile, TileCacheStats } from './refinement';
 export {
 	MAX_ZOOM,
 	WORLD_HEIGHT,
@@ -98,6 +103,10 @@ export interface MapEngine {
 	flyToCamera(camera: Camera, ms?: number): void;
 	flyHome(ms?: number): void;
 	reset(ms?: number): void;
+	setTileCacheEnabled(enabled: boolean): void;
+	setTilePrefetchEnabled(enabled: boolean): void;
+	setTileCacheBudgetBytes(bytes: number): void;
+	getTileCacheStats(): Promise<TileCacheStats>;
 	destroy(): void;
 }
 
@@ -181,6 +190,9 @@ const HOME_FIELD_RECORD: FieldRecord = {
 
 const REFINE_DELAY_MS = 110;
 const PARTIAL_ZOOM_EPSILON = 1e-4;
+const IDLE_PREFETCH_DELAY_MS = 2000;
+const FOCUS_PREFETCH_FLUSH_MS = 220;
+const PREFETCH_TILE_BUDGET = 66;
 
 function sameZoom(a: number, b: number): boolean {
 	return Math.abs(a - b) <= PARTIAL_ZOOM_EPSILON;
@@ -280,6 +292,15 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let acceptedFieldJob: MaskFieldJob | null = null;
 	let terrainRetryTimer: number | null = null;
 	let terrainRetryCount = 0;
+	let tileCacheEnabled = true;
+	let tilePrefetchEnabled = true;
+	let tileCacheBudgetBytes = DEFAULT_TILE_STORE_BUDGET_BYTES;
+	let prefetchArmed = false;
+	let idlePrefetchTimer: number | null = null;
+	let idlePrefetchTimerKey: string | null = null;
+	let lastIdlePrefetchKey = '';
+	let pendingFocusPrefetchTiles: PrefetchTile[] | null = null;
+	let pendingFocusFlushTimer: number | null = null;
 	let workerError = '';
 	let workerRejected = 0;
 	let workerRestarts = 0;
@@ -571,13 +592,16 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		frame = requestAnimationFrame(paint);
 	}
 
-	function flightTo(target: Camera, ms: number): void {
+	function flightTo(target: Camera, ms: number, keepFocusPrefetch = false): void {
 		if (destroyed) return;
+		if (!keepFocusPrefetch) clearPendingFocusPrefetch();
+		clearIdlePrefetchTimer();
 		prefetch = null;
 		clearRefineTimer();
 		cancelTerrainRetry();
 		const size = canvasSize();
 		const limited = limitCamera(target, size.width, size.height, maxZoom);
+		if (limited.z <= ZOOM_DEFINITION_START) clearPendingFocusPrefetch();
 		const targetView = viewForCamera(limited, size.width, size.height, maxZoom);
 		cameraEpoch++;
 		if (
@@ -638,6 +662,168 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function cancelTerrainRetry(): void {
 		clearTerrainRetryTimer();
 		terrainRetryCount = 0;
+	}
+
+	function saveDataEnabled(): boolean {
+		try {
+			if (typeof navigator === 'undefined') return false;
+			const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
+				.connection;
+			return connection?.saveData === true;
+		} catch {
+			return false;
+		}
+	}
+
+	function prefetchAllowedNow(): boolean {
+		return (
+			ready &&
+			!destroyed &&
+			renderer !== null &&
+			tileCacheEnabled &&
+			tilePrefetchEnabled &&
+			prefetchArmed &&
+			!saveDataEnabled() &&
+			typeof document !== 'undefined' &&
+			!document.hidden
+		);
+	}
+
+	function clearIdlePrefetchTimer(): void {
+		if (idlePrefetchTimer !== null) {
+			window.clearTimeout(idlePrefetchTimer);
+			idlePrefetchTimer = null;
+		}
+		idlePrefetchTimerKey = null;
+	}
+
+	function clearPendingFocusFlush(): void {
+		if (pendingFocusFlushTimer !== null) {
+			window.clearTimeout(pendingFocusFlushTimer);
+			pendingFocusFlushTimer = null;
+		}
+	}
+
+	function clearPendingFocusPrefetch(): void {
+		pendingFocusPrefetchTiles = null;
+		clearPendingFocusFlush();
+	}
+
+	function armPrefetch(): void {
+		prefetchArmed = true;
+	}
+
+	function enqueueTilePrefetch(
+		tiles: PrefetchTile[],
+		options: { requireIdle?: boolean } = {},
+	): void {
+		if (!tiles.length) return;
+		if (!prefetchAllowedNow()) return;
+		if (options.requireIdle) {
+			if (flight || drag || priorState !== null) return;
+			if (camera.z <= ZOOM_DEFINITION_START) return;
+			if (lastResolveValue < 1) return;
+		}
+		const pipe = ensurePipeline();
+		if (!pipe) return;
+		try {
+			pipe.prefetchTiles(tiles.map((tile) => ({ z: tile.z, x: tile.x, y: tile.y })));
+		} catch {
+			// Prefetch is best-effort and never affects the map fetch/render path.
+		}
+	}
+
+	function flushPendingFocusPrefetch(): void {
+		const tiles = pendingFocusPrefetchTiles;
+		pendingFocusPrefetchTiles = null;
+		clearPendingFocusFlush();
+		if (!tiles || !tiles.length) return;
+		enqueueTilePrefetch(tiles);
+	}
+
+	function focusParentTiles(
+		limited: Camera,
+		size: { width: number; height: number },
+	): PrefetchTile[] | null {
+		if (limited.z <= ZOOM_DEFINITION_START) return null;
+		const targetView = viewForCamera(limited, size.width, size.height, maxZoom);
+		const buffer = bufferSize(size.width, size.height);
+		if (buffer.width <= 0 || buffer.height <= 0) return null;
+		const fieldRect = paddedFieldRect(viewRectBig(targetView), 0.055);
+		const dims = fieldTargetSize(buffer.width, buffer.height);
+		const tiles = terrariumParentTiles(fieldRect, dims.w, dims.h, PREFETCH_TILE_BUDGET);
+		if (!tiles.length) return null;
+		return tiles.map((tile) => ({ z: tile.z, x: tile.x, y: tile.y }));
+	}
+
+	function schedulePendingFocusFlush(): void {
+		clearPendingFocusFlush();
+		if (!pendingFocusPrefetchTiles) return;
+		pendingFocusFlushTimer = window.setTimeout(() => {
+			pendingFocusFlushTimer = null;
+			if (destroyed) return;
+			flushPendingFocusPrefetch();
+		}, FOCUS_PREFETCH_FLUSH_MS);
+	}
+
+	function idlePrefetchState(): { key: string; job: MaskFieldJob } | null {
+		if (!localTerrain || !acceptedFieldJob) return null;
+		if (acceptedFieldJob.current !== currentField.revision) return null;
+		return {
+			key: `${currentField.revision}:${localTerrain.revision}:${localTerrain.z}`,
+			job: acceptedFieldJob,
+		};
+	}
+
+	function idlePrefetchConditionsHold(): boolean {
+		return (
+			camera.z > ZOOM_DEFINITION_START &&
+			flight === null &&
+			!drag &&
+			priorState === null &&
+			lastResolveValue >= 1 &&
+			prefetchAllowedNow() &&
+			currentField.source === 'worker' &&
+			localTerrain !== null &&
+			acceptedFieldJob !== null &&
+			acceptedFieldJob.current === currentField.revision
+		);
+	}
+
+	function scheduleIdlePrefetch(): void {
+		if (!idlePrefetchConditionsHold()) {
+			clearIdlePrefetchTimer();
+			return;
+		}
+		const state = idlePrefetchState();
+		if (!state) {
+			clearIdlePrefetchTimer();
+			return;
+		}
+		if (state.key === lastIdlePrefetchKey) {
+			clearIdlePrefetchTimer();
+			return;
+		}
+		if (idlePrefetchTimer !== null && idlePrefetchTimerKey === state.key) return;
+		if (idlePrefetchTimer !== null) clearIdlePrefetchTimer();
+		idlePrefetchTimerKey = state.key;
+		idlePrefetchTimer = window.setTimeout(() => {
+			idlePrefetchTimer = null;
+			idlePrefetchTimerKey = null;
+			if (destroyed) return;
+			if (!idlePrefetchConditionsHold()) return;
+			const current = idlePrefetchState();
+			if (!current || current.key !== state.key) return;
+			if (current.key === lastIdlePrefetchKey) return;
+			lastIdlePrefetchKey = current.key;
+			const tiles = terrariumNeighborRingTiles(
+				current.job.view,
+				current.job.w,
+				current.job.h,
+				PREFETCH_TILE_BUDGET,
+			);
+			if (tiles.length) enqueueTilePrefetch(tiles, { requireIdle: true });
+		}, IDLE_PREFETCH_DELAY_MS);
 	}
 
 	function startMidRelief(): void {
@@ -897,6 +1083,26 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		}, delay);
 	}
 
+	function applyCacheConfig(): void {
+		if (!pipeline) return;
+		pipeline.configureCache({
+			enabled: tileCacheEnabled,
+			prefetchEnabled: tilePrefetchEnabled,
+			budgetBytes: tileCacheBudgetBytes,
+		});
+	}
+
+	function fallbackCacheStats(): TileCacheStats {
+		return {
+			enabled: tileCacheEnabled,
+			backend: 'idle',
+			entries: 0,
+			bytes: 0,
+			budgetBytes: tileCacheBudgetBytes,
+			prefetchEnabled: tilePrefetchEnabled,
+		};
+	}
+
 	function ensurePipeline(): RefinementPipeline | null {
 		if (pipeline || destroyed) return pipeline;
 		try {
@@ -914,6 +1120,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 					requestFrame();
 				},
 			});
+			applyCacheConfig();
 		} catch (error) {
 			workerError = error instanceof Error ? error.message : String(error);
 			return null;
@@ -954,6 +1161,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			}
 			forceRefill = false;
 			requestFrame();
+			flushPendingFocusPrefetch();
 			return true;
 		} catch (error) {
 			releasePendingRequest();
@@ -1294,6 +1502,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		lastPriorActive = priorState !== null;
 		lastResolveValue = resolveForDebug;
 		emitView();
+		scheduleIdlePrefetch();
 
 		const animating = Boolean(active) && !reduced;
 		const flightActive = flight !== null;
@@ -1379,6 +1588,9 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function onPointerDown(event: PointerEvent): void {
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		armPrefetch();
+		clearIdlePrefetchTimer();
+		clearPendingFocusPrefetch();
 		flight = null;
 		prefetch = null;
 		touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1410,6 +1622,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (!a) return;
 		if (!drag && Math.hypot(a.x - start.x, a.y - start.y) < 5) return;
 		drag = true;
+		clearIdlePrefetchTimer();
 		cameraEpoch++;
 		setHoverInternal(null);
 		emitHover(null);
@@ -1473,6 +1686,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function onWheel(event: WheelEvent): void {
 		event.preventDefault();
+		armPrefetch();
+		clearIdlePrefetchTimer();
 		if (!selected) {
 			setHoverInternal(null);
 			emitHover(null);
@@ -1484,6 +1699,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function onResize(): void {
 		if (!ready || destroyed) return;
+		clearIdlePrefetchTimer();
+		clearPendingFocusPrefetch();
 		const size = canvasSize();
 		const atHome = camera.z <= 1.0001;
 		flight = null;
@@ -1519,6 +1736,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function onVisibility(): void {
 		if (document.hidden) {
+			clearIdlePrefetchTimer();
+			clearPendingFocusPrefetch();
+			lastIdlePrefetchKey = '';
+			pipeline?.cancelPrefetch();
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
 			setHoverInternal(null);
@@ -1635,7 +1856,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				Math.min(focusOptions.maxZoom ?? maxZoom, maxZoom),
 				focusOptions.padding ?? 28,
 			);
-			flightTo(target, focusOptions.ms ?? 750);
+			armPrefetch();
+			clearIdlePrefetchTimer();
+			clearPendingFocusPrefetch();
+			const limited = limitCamera(target, size.width, size.height, maxZoom);
+			pendingFocusPrefetchTiles = focusParentTiles(limited, size);
+			flightTo(target, focusOptions.ms ?? 750, true);
+			schedulePendingFocusFlush();
 		},
 		focusPoint(worldX, worldY, zoom, focusOptions = {}) {
 			const size = canvasSize();
@@ -1649,7 +1876,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				size.height,
 				maxZoom,
 			);
-			flightTo(target, focusOptions.ms ?? 790);
+			armPrefetch();
+			clearIdlePrefetchTimer();
+			clearPendingFocusPrefetch();
+			const limited = limitCamera(target, size.width, size.height, maxZoom);
+			pendingFocusPrefetchTiles = focusParentTiles(limited, size);
+			flightTo(target, focusOptions.ms ?? 790, true);
+			schedulePendingFocusFlush();
 		},
 		zoomBy(factor, zoomOptions = {}) {
 			refreshView();
@@ -1690,13 +1923,52 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			pendingRequestId = 0;
 			clearRefineTimer();
 			cancelTerrainRetry();
+			clearIdlePrefetchTimer();
+			clearPendingFocusPrefetch();
+			lastIdlePrefetchKey = '';
 			const size = canvasSize();
 			flightTo(limitCamera(HOME_CAMERA, size.width, size.height, maxZoom), ms);
+		},
+		setTileCacheEnabled(enabled) {
+			tileCacheEnabled = Boolean(enabled);
+			if (!tileCacheEnabled) {
+				clearIdlePrefetchTimer();
+				clearPendingFocusPrefetch();
+				lastIdlePrefetchKey = '';
+				pipeline?.cancelPrefetch();
+			}
+			applyCacheConfig();
+		},
+		setTilePrefetchEnabled(enabled) {
+			tilePrefetchEnabled = Boolean(enabled);
+			if (!tilePrefetchEnabled) {
+				clearIdlePrefetchTimer();
+				clearPendingFocusPrefetch();
+				lastIdlePrefetchKey = '';
+				pipeline?.cancelPrefetch();
+			}
+			applyCacheConfig();
+		},
+		setTileCacheBudgetBytes(bytes) {
+			tileCacheBudgetBytes = clampTileStoreBudgetBytes(bytes);
+			applyCacheConfig();
+		},
+		getTileCacheStats() {
+			const current = pipeline;
+			if (!current) return Promise.resolve(fallbackCacheStats());
+			try {
+				return current.requestCacheStats().catch(() => fallbackCacheStats());
+			} catch {
+				return Promise.resolve(fallbackCacheStats());
+			}
 		},
 		destroy() {
 			if (destroyed) return;
 			destroyed = true;
 			ready = false;
+			clearIdlePrefetchTimer();
+			clearPendingFocusPrefetch();
+			lastIdlePrefetchKey = '';
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
 			prefetch = null;
@@ -1704,6 +1976,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			clearRefineTimer();
 			cancelTerrainRetry();
 			detachListeners();
+			pipeline?.cancelPrefetch();
 			pipeline?.dispose();
 			pipeline = null;
 			renderer?.dispose();
