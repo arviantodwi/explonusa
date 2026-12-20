@@ -1,4 +1,4 @@
-<!-- verified against 0000000 on 2026-12-20 --> (uncommitted)
+<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
 
 # Attribution
 
@@ -7,13 +7,14 @@ This file is the canonical attribution note. The same sources appear in the in-a
 ## Boundaries and geography
 
 - **BIG BATASWILAYAH, 12 June 2026.** Indonesian regency/city and province boundaries, 38 provinces, 416 regencies and 98 cities. Aggregated through **Wilayah ID** (`https://github.com/dhanyyudi/wilayah-id`, API base `https://wilayah-id-api.dhanypedia.com/api/v1/ogc/features/collections/regencies/items?limit=514&f=geojson`). Codes and names follow **Kepmendagri 2025**; cross-check reference `https://github.com/cahyadsn/wilayah`. The approved display variant applies 20% coast, 10% inland and 0% international quadratic smoothing. It is labelled as indicative display boundaries, not a legal survey.
-- **Natural Earth 1:10m admin 0 countries** (`https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/`): neighbor land context cropped to the home view.
+- **Natural Earth 1:10m admin 0 countries** (`https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/`): neighbor land context in the home textures and extended land/coast context outside the BIG atlas in the ultrawide wings texture.
 - Region code/name mapping was verified against the prototype's `names[]` array and the big-2026 index texture; see `docs/geography.md`.
 
 ## Terrain and relief
 
 - **Mapzen Terrain Tiles** (Joerd): `https://github.com/tilezen/joerd/blob/master/docs/attribution.md`. SRTM and GMTED2010 courtesy of the **USGS**. Global ETOPO1 from **NOAA**.
-- The approved big-2026 overview, coverage, index and boundary textures are unmodified project assets copied from the design repository. Terrain tile fetching exists only in the opt-in `RefinementPipeline` / `tiles.ts` module; the default map makes no Mapzen request.
+- The approved big-2026 overview, coverage, index, boundary and ultrawide-context textures (5,620,210 bytes total) are unmodified project assets copied from the design repository. Terrain tile fetching exists only in the opt-in `RefinementPipeline` / `tiles.ts` module; the default map makes no Mapzen request.
+- **Ultrawide wings texture (`indonesia-big-2026-ultrawide-context.png`, 2304x1728, 351,976 bytes).** Added by the responsive relief shader outside the selectable BIG atlas. Per the approved responsive shader comments, the context strip holds 768 world units on either side of BIG with **Natural Earth 10m land** and **Mapzen Terrarium z6 relief** shaded at the home light: `R` = signed distance, `G` = fractional land, `B` = relief luminance. It supplies only visual context on `> 2:1` ultrawide viewports; picking never samples or selects it.
 
 ## Photography
 
@@ -50,4 +51,4 @@ The eight landmark pins (Harau Valley, Belitung, Tanjung Puting, Derawan, Tana T
 
 ## Shader source attribution
 
-The approved GLSL files keep the credit lines already present in their source comments: "FYyWe, BIG June 2026, 20% coast / 10% inland" and "Mapzen ranges and slopes". They are copied byte-for-byte; see `docs/engine.md` for hashes and byte counts.
+The approved responsive GLSL pair is the runtime source of truth and keeps the credit lines already present in its source comments: "FYyWe, BIG June 2026, 20% coast / 10% inland", "Mapzen ranges and slopes", and the wings note "Natural Earth 10m land and Mapzen Terrarium z6, shade at the home light." The files are copied byte-for-byte; see `docs/engine.md` for hashes and byte counts. The previous static pair is archived in-repo as superseded reference and is never loaded at runtime.

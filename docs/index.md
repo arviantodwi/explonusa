@@ -1,4 +1,4 @@
-<!-- verified against 0000000 on 2026-12-20 --> (uncommitted)
+<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
 
 # Documentation index
 
@@ -6,19 +6,19 @@ This is the complete routing list for `docs/`. Every file under `docs/` appears 
 
 ## Stamp convention
 
-Every doc begins with a provenance stamp. The intended committed form is `<!-- verified against <short-sha> on YYYY-MM-DD -->`. This repository is intentionally uncommitted per the task's no-commit rule and has no `HEAD`, so every doc uses the pre-task placeholder stamp `<!-- verified against 0000000 on 2026-12-20 --> (uncommitted)`. Re-verify a doc against current code and update its stamp when a change invalidates a section; until a real commit exists, keep the `0000000` placeholder plus `(uncommitted)`.
+Every doc begins with a provenance stamp. Committed docs use `<!-- verified against <short-sha> on YYYY-MM-DD -->`, where `<short-sha>` is the commit the doc was verified against. When a task ends without a commit, stamp the pre-task HEAD SHA and add `(uncommitted)` after the comment. This responsive desktop round is uncommitted on top of pre-task HEAD `72727c7` (2026-12-20), so every doc is stamped `<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)`. Re-verify a doc against current code and update its stamp whenever a change invalidates a section.
 
 ## Routing list
 
-| Doc                                | Ownership scope                                                                                                                                                                                                           | Rough size                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| [index.md](index.md)               | This routing list, ownership map, stamp convention and doc maintenance rules. Read first.                                                                                                                                 | ~29 lines / ~470 words    |
-| [architecture.md](architecture.md) | Stack and build, SPA/static constraints, routes, component responsibilities, state flows, persistence, operational notes and known architectural limits.                                                                  | ~93 lines / ~1,460 words  |
-| [engine.md](engine.md)             | Framework-free WebGL engine: approved shaders and textures, pass pipeline and uniforms, coordinate frame and camera math, picking encoding, public API, worker/tile boundary status, version pins and verification notes. | ~135 lines / ~2,050 words |
-| [geography.md](geography.md)       | Region data generation and mapping audit: SVG/index/prototype sources, generator flags and checks, 514-id verification, spelling variants, generated file shapes, curated places/towns/guides mapping and limits.         | ~119 lines / ~1,670 words |
-| [styling.md](styling.md)           | Pen token variables in `tokens.css`, shape/spacing/shadow/z/motion scales, 1600x960 layout metrics, responsive breakpoints, accessibility details and styling change checklist.                                           | ~76 lines / ~1,420 words  |
-| [attribution.md](attribution.md)   | Canonical data, terrain, photography, font, icon/logo and shader attribution with source links and licence list.                                                                                                          | ~53 lines / ~580 words    |
-| [testing.md](testing.md)           | Check/build/Playwright commands, browser setup, e2e test inventory, deterministic picking coordinate, manual verification record, gaps and change procedure.                                                              | ~83 lines / ~1,090 words  |
+| Doc                                | Ownership scope                                                                                                                                                                                                                                           | Rough size                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| [index.md](index.md)               | This routing list, ownership map, stamp convention and doc maintenance rules. Read first.                                                                                                                                                                 | ~29 lines / ~495 words    |
+| [architecture.md](architecture.md) | Stack and build, SPA/static constraints, routes, responsive Explore layering, component responsibilities, state flows, persistence, operational notes and deferred limits.                                                                                | ~94 lines / ~1,675 words  |
+| [engine.md](engine.md)             | Framework-free responsive WebGL engine: approved runtime shaders, archived static pair, wings texture, two-pass pipeline, `pe9hN` home camera derivation, DPR caps, resize policy, picking encoding, API, deferred worker/tile/zoom scope and QA results. | ~201 lines / ~2,760 words |
+| [geography.md](geography.md)       | Region data generation and mapping audit, responsive home framing/wings projection, 514-id verification, spelling variants, generated shapes, curated places/towns/guides mapping and limits.                                                             | ~136 lines / ~2,050 words |
+| [styling.md](styling.md)           | Pen token variables in `tokens.css`, shape/spacing/shadow/z/motion scales, responsive desktop `pe9hN` rules for all four reference frames, preserved mobile breakpoints, accessibility and styling checklist.                                             | ~100 lines / ~2,090 words |
+| [attribution.md](attribution.md)   | Canonical data, terrain, ultrawide wings provenance, photography, font, icon/logo and shader attribution with source links and licence list.                                                                                                              | ~54 lines / ~715 words    |
+| [testing.md](testing.md)           | Check/build/Playwright commands, 15-test inventory (q4UL7 + responsive frames + DPR + resize/edge), deterministic coordinates, responsive QA record, gaps and change procedure.                                                                           | ~105 lines / ~1,505 words |
 
 ## Maintenance rules
 

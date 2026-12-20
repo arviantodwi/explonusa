@@ -1,4 +1,4 @@
-<!-- verified against 0000000 on 2026-12-20 --> (uncommitted)
+<!-- verified against 72727c7 on 2026-12-20 --> (uncommitted)
 
 # Geography and region data
 
@@ -8,6 +8,22 @@
 - **Big-2026 index texture:** `static/shaders/textures/indonesia-big-2026-index-20.png`, 3840x2304 RGB. Decoded with `key = r + 256*g + 65536*b`, `island = floor((key + 16) / 576)`, `region = key - 576*island`.
 - **Prototype name list:** the `names[]` array inside the prototype's `#geometry` JSON block (514 strings, one per region index). This is the order used by the index texture's region ids.
 - **Prototype georeference:** old prototype world used `lon(x) = 95.03 + (x - 144.551) * 45.9895 / 1630.898` and `lat(y) = 5.914 - (y - 180) * 16.9245 / 600`. Converting old place coordinates to the new Pen world uses the approved SVG metadata origin `(90.953823, 12.819196)` and `world = svg * 0.5`, giving `worldX = (lon - 90.953823) * 29.5519991882`, `worldY = (12.819196 - lat) * 29.54297025025`.
+
+## Responsive home framing and wings
+
+The geographic world frame stays 1600x960 (the q4UL7 frame); region ids, bboxes, polygons and index coordinates are unchanged. Projection onto a desktop viewport uses the approved responsive home camera from Pen note `pe9hN`:
+
+```text
+s = min(Wcss / 1600, Hcss / 800)
+screenX = Wcss / 2 + (worldX - 800) * s
+screenY = Hcss / 2 + (worldY - 480) * s
+```
+
+- At 1920x1080 (`s = 1.2`), 2560x1440 (`s = 1.6`) and 3840x2160 (`s = 2.4`) the visible reference width is 1600 and the height is 900, so the world view is `[0, 30, 1600, 900]`: 30 px (3.125% of 960) is cropped from the top and bottom, and the country spans about 85% of the frame width.
+- At 5:3 the full `[0, 0, 1600, 960]` frame is visible. At aspect ratios below 5/3 (for example 3:2) the width stays 1600 and the height grows (`1600 / aspect`, e.g. 1066.67 at 3:2); the responsive shader fills vertical pixels outside `[0, 960]` with analytic ocean.
+- Above 2:1 the height is held at 800 reference units and the view widens. At 3440x1440 (`s = 1.8`) the world rect is `[-155.5556, 80, 1911.1111, 800]`, adding 280 CSS px of context per side. That context comes from `u_wings` (`static/shaders/textures/indonesia-big-2026-ultrawide-context.png`, 2304x1728): Natural Earth 10m land/coast context and Mapzen Terrarium z6 relief shaded at the home light, not selectable region geometry.
+- Picking rejects coordinates outside the 1600x960 atlas (`world x < 0`, `x >= 1600`, `y < 0`, `y >= 960`). The GPU index readback bounds-checks `col`/`row` before sampling and returns `null`; the CPU fallback's bboxes also reject wing coordinates. Neither path clamps or wraps ids at the atlas edges. Verified by e2e hover/click tests in both ultrawide wings.
+- Overlays (island labels, 14 pins, town labels, guide stops) project world anchors through the same responsive transform. Pin rings scale by `min(sqrt(s), 1.2)` while their centers stay on the world anchors; the 14 measured centers match the four Pen frames within 0.015 px.
 
 ## Generator
 
@@ -114,6 +130,7 @@ Typed accessors and helpers:
 ## Known limits
 
 - The compact geometry is simplified for CPU picking (0.35 world px tolerance). Pixel-exact picking uses the GPU index texture; the CPU fallback can differ by roughly a pixel at coastlines.
+- Wing context outside the 1600x960 atlas is visual only (Natural Earth/Mapzen context from `u_wings`); it never produces a region id. For aspect <= 5/3, the extra vertical area shows analytic ocean, not additional land geography.
 - `island` in region metadata is the dominant island by pixel count, not an exhaustive list. Pointer picks pass the exact per-pixel island id; search and library selections use the dominant island, so tide on a multi-island region can cover its main island rather than every outlying islet.
 - The approved SVG is display-smoothed ("indicative display boundaries, not a legal survey"); no legal boundary claim is made.
 - The source SVG and prototype HTML are never copied into the project or build output. Only derived JSON, textures, shaders and photos are shipped.
