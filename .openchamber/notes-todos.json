@@ -1,17 +1,25 @@
 {
-	"version": 1,
-	"notes": [
-		{
-			"id": "255a367b-585a-4a3a-915c-aebd3b301745",
-			"body": "Explonusa map: the ocean is not a separate asset. It is computed analytically inside the approved moonlit-relief fragment shader (src/lib/engine/shaders/indonesia-big-2026-moonlit-relief.glsl, ocean(p, d) around line 67): a procedural noise-and-reflection field in world coordinates with the moon glare baked into the math (moon path centered at frame x 1154, y 1680, bottom-origin). The coverage texture only decides where land ends (water fraction plus shore-distance channels); everything watery is shader math.\n\nConsequence: once a shader maps pixels to the camera view rect (view-driven rendering), the same ocean() fills any viewport with continuous ocean for free. There is no ocean asset to create, bake or maintain. Do not export or bake an ocean texture; keep ocean() as the single source, and carry it unchanged into any new shader work.\n\nVerified 2026-12-20 by reading the shipped shader file.",
-			"createdAt": 1797747968738,
-			"updatedAt": 1797747968738,
-			"source": "agent",
-			"pinned": false,
-			"origin": {
-				"sessionId": "ses_d70b3cbbdffe8M5mLSSKN5HiD4"
-			}
-		}
-	],
-	"todos": []
+  "version": 1,
+  "notes": [
+    {
+      "id": "5f33d5b1-baf8-45b5-abf6-f0c32a20bc10",
+      "body": "# Common modern map style\n\n**1. Light / minimal (\"Positron\" style)** Off-white or light-grey base, hairline roads, muted labels, a soft blue tint for water. Clean, editorial, and neutral. This is the default for data dashboards and analytics tools because colored markers and region fills read clearly against it.\n\n**2. Dark / night mode** Deep navy or charcoal base with low-contrast streets and bright accent markers that appear to glow. Feels premium and \"control-room,\" and it makes both your POI pins and your chat panel pop. Very on-trend for modern dashboards.\n\n**3. Flat / monochrome tint-on-tint** One base hue with regions shown as tonal variations of it, no realistic textures. Elegant and highly brandable; keeps the focus entirely on whichever region is active.\n\n**4. Outline / boundary-only (line art)** Just the region outlines on a plain field, with little or no fill. Lightweight and graphic, and it emphasizes shape and selection. For an archipelago like Indonesia, the island silhouettes become the visual hero, and hover/selected states are the whole interaction.\n\n**5. Choropleth / data-driven fill** Regions tinted by a value scale — e.g., number of POIs, popularity, or rating — with a legend. Native to dashboards and gives each region meaning before you even click.\n\n**6. Street / full reference (\"Voyager\"-like)** Colorful, detailed roads, buildings, and labels — the familiar Google-Maps feel. Great for orientation, but it's visually busy and can compete with your markers and chat panel.\n\n**7. Satellite / imagery (hybrid)** Real aerial imagery, sometimes with a label overlay. Immersive and impressive, but heavy, noisy, and often clashes with overlay UI — the green/ocean palette fights your accent colors.\n\n**8. Terrain / topographic** Elevation shading and contour lines in natural greens and browns. Excellent if your POIs skew outdoor/nature; otherwise it adds clutter.\n\n**9. 3D / extruded (isometric)** Raised land or buildings in perspective. High \"wow\" factor, but precise region picking and pin placement get harder, and it's heavy to render.",
+      "createdAt": 1797796364125,
+      "updatedAt": 1797796397024,
+      "source": "manual",
+      "pinned": false
+    },
+    {
+      "id": "255a367b-585a-4a3a-915c-aebd3b301745",
+      "body": "Explonusa map: the ocean is not a separate asset. It is computed analytically inside the approved moonlit-relief fragment shader (src/lib/engine/shaders/indonesia-big-2026-moonlit-relief.glsl, ocean(p, d) around line 67): a procedural noise-and-reflection field in world coordinates with the moon glare baked into the math (moon path centered at frame x 1154, y 1680, bottom-origin). The coverage texture only decides where land ends (water fraction plus shore-distance channels); everything watery is shader math.\n\nConsequence: once a shader maps pixels to the camera view rect (view-driven rendering), the same ocean() fills any viewport with continuous ocean for free. There is no ocean asset to create, bake or maintain. Do not export or bake an ocean texture; keep ocean() as the single source, and carry it unchanged into any new shader work.\n\nVerified 2026-12-20 by reading the shipped shader file.",
+      "createdAt": 1797747968738,
+      "updatedAt": 1797747968738,
+      "source": "agent",
+      "pinned": false,
+      "origin": {
+        "sessionId": "ses_d70b3cbbdffe8M5mLSSKN5HiD4"
+      }
+    }
+  ],
+  "todos": []
 }
