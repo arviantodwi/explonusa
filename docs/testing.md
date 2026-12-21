@@ -46,7 +46,7 @@ Never use the built-in browser in Pencil / Pen.dev (the Pen app, exposed through
 | `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables type-aware lint and type check. Generated JSON under `src/lib/data/*.generated.json`, `.openchamber/**` plan files, build output and test output are ignored by Oxfmt. |
 | `pnpm check:docs`                       | Validate documentation routing, stamps, links and file references.                                                                                                                                                                                                  |
 | `pnpm build`                            | `vp build`: SvelteKit + adapter-static production build into `build/`.                                                                                                                                                                                              |
-| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 40 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                      |
+| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 43 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                      |
 | `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                                                          |
 | `pnpm exec playwright install chromium` | Install/update the Playwright browser if the cache is empty. Chromium 1260 / Chrome for Testing 161.0.8219.4 is installed on this host.                                                                                                                             |
 
@@ -62,7 +62,7 @@ Check [server ownership](architecture.md#development-server-management) first. O
 - **Dev-only hooks:** `ExploreMap.svelte` exposes `window.__explonusaMap` and `window.__explonusaTileCache` (`disable()`, `disablePrefetch()`, `setBudget(mb)`, `stats()`) only when `import.meta.env.DEV` for Playwright camera/cache control and direct API assertions. Live state is read from `data-*` attributes on `main.explore`: camera, home scale, zoom mode, definition, field source/z/revision/rect, terrain source/z/step, accepted/requested/stale counts, worker rejected/restart counts, mid status, reduced motion, still time, resolve, prior activity and worker/terrain errors. Production builds do not expose the window hooks or test fixtures.
 - **Check caveat:** `.openchamber/**` (including user plan markdown under `.openchamber/plans/*.md`) is excluded from Oxfmt in `vite.config.ts` so `pnpm check` stays green without reformatting user plan files.
 
-## Test files (40 tests)
+## Test files (43 tests)
 
 ### `e2e/smoke.spec.ts` (1 test)
 
@@ -90,7 +90,7 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 - **Resize at home:** Full HD -> QHD -> Ultrawide keeps `(800,480,1)`, updates `data-home-scale` 1.2->1.6->1.8, refits pins and switches ruler 500->250 km at Ultrawide.
 - **Ultrawide edge picking:** At 3440x1440 left wing `(100,720)` and right wing `(3340,720)` hover/click never show readout and leave camera at home; interior Sintang `(1360,558)` picks and click zooms to the approved focus z≈12.1867. Dynamic import checks CPU fallback: `pickRegionByGeometry(-5,480)`/`(1605,480)` null, `(600,390)` region 319.
 
-### `e2e/zoom.spec.ts` (25 tests)
+### `e2e/zoom.spec.ts` (28 tests)
 
 **Zoom QA fixture renders (2 tests).**
 
@@ -138,6 +138,12 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 23. **`settled view fetches one neighbor ring after a real gesture and does not repeat`** settles at q4 camera `{625,373,29.19}` (local z10 step `0.125000`, field request count 1) and performs a tiny 7 px drag/release inside valid coverage to arm prefetch without a refill. After the 2 s idle timer it asserts exactly one 28-tile z10 neighbor ring is fetched (all new URLs, `requested == distinct ring`, total count = baseline + 28), then waits 2.5 s without movement and asserts no additional requests; terrain stays local z10/step0.125 and no errors.
 24. **`tile store budget evicts oldest entries and dev hook setBudget evicts cached tiles`** zooms to the same z9 local camera, checks default stats 24 entries/1,421,304 bytes with a 500 MB budget, calls `window.__explonusaTileCache.setBudget(0)`, and polls stats to `enabled=true backend=indexeddb entries=0 bytes=0 budgetBytes=0`. It then dynamically imports `/src/lib/engine/tile-store.ts`, configures a 250-byte budget, writes four sequential 100-byte entries `budget/a..d`, and asserts stats `entries=2 bytes=200` with reads `[null,null,3,4]` (newest present, oldest evicted); no errors.
 25. **`disabled cache skips persistence across reload and unavailable IndexedDB falls back to memory`** calls `__explonusaTileCache.disable()` before zooming: stats are `enabled=false entries=0 bytes=0`, local z9 terrain still loads from 24 network tiles, and after reload the same camera refetches the same 24 tile keys (no warm hit). A second tab patches the dev worker script with `indexedDB=undefined`, loads local z9 terrain normally, and polls stats `enabled=true backend=memory entries>0 bytes>0` (24 entries/1,421,304 bytes); no console/page errors in either tab.
+
+**Barito terrain (3 tests, 1600x960 DPR1).**
+
+26. **Reduced-motion return after Fit** selects Barito Timur and holds tile `10/836/515.png` until the mask is accepted. The tile completes at Fit, the late reply is rejected, and selecting Timur again must recover local z10 with no further gesture.
+27. **Reduced-motion return during a replacement request** holds the same tile, clicks Barito Selatan and restores the Timur camera as soon as the second request starts. The original mask must allow a fresh request after its terrain job was superseded. Only the final terrain detail is accepted.
+28. **Selected detail during a normal-motion refill** pans 89 px and tracks a 128 × 128 px patch inside Timur. The test samples the WebGL buffer during the fade and after settling. The mean absolute luminance Laplacian must stay above 80% of the initial value, catching a temporary loss of texture that terrain source and tile zoom alone cannot detect.
 
 ## Deterministic coordinates
 

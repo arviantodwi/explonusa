@@ -69,6 +69,8 @@ export interface ZoomTideState {
 	blend: number;
 	still: number;
 	priorViewGl: Rect;
+	/** World-space overlap that already had detailed terrain before this fade. */
+	retainedGl?: Rect;
 	resolve: number;
 	usePrior: boolean;
 }
@@ -739,6 +741,58 @@ export class ReliefRenderer {
 		this.passDirty = false;
 	}
 
+	private drawTideLayer(
+		u: Pipeline['uniforms'],
+		state: ZoomTideState,
+		clipGl: Rect | undefined,
+	): void {
+		const gl = this.gl;
+		const clip = this.scissorForClip(state.viewGl, clipGl);
+		if (clip === 'empty') return;
+		this.uniform1f(u, 'resolve', state.resolve);
+		if (!state.retainedGl) {
+			if (clip) {
+				gl.enable(gl.SCISSOR_TEST);
+				gl.scissor(clip.x, clip.y, clip.width, clip.height);
+			} else {
+				gl.disable(gl.SCISSOR_TEST);
+			}
+			this.drawTriangle();
+			return;
+		}
+
+		// Partition this field in framebuffer pixels so each pixel is drawn once
+		// with the same index/shore bindings, even at fractional crop boundaries.
+		const retained = this.scissorForClip(
+			state.viewGl,
+			clipGl ? intersectRects(clipGl, state.retainedGl) : state.retainedGl,
+		);
+		const { x, y, width, height } = clip ?? {
+			x: 0,
+			y: 0,
+			width: this.targetWidth,
+			height: this.targetHeight,
+		};
+		gl.enable(gl.SCISSOR_TEST);
+		const draw = (left: number, bottom: number, w: number, h: number) => {
+			if (w <= 0 || h <= 0) return;
+			gl.scissor(left, bottom, w, h);
+			this.drawTriangle();
+		};
+		if (!retained || retained === 'empty') {
+			draw(x, y, width, height);
+			return;
+		}
+		const right = retained.x + retained.width;
+		const top = retained.y + retained.height;
+		draw(x, y, retained.x - x, height);
+		draw(right, y, x + width - right, height);
+		draw(retained.x, y, retained.width, retained.y - y);
+		draw(retained.x, top, retained.width, y + height - top);
+		this.uniform1f(u, 'resolve', 1);
+		draw(retained.x, retained.y, retained.width, retained.height);
+	}
+
 	renderZoomTide(state: ZoomTideState): void {
 		if (
 			!this.textures ||
@@ -769,14 +823,11 @@ export class ReliefRenderer {
 		this.uniform4f(u, 'view', ...state.viewGl);
 		this.uniform1f(u, 'zoom', state.zoom);
 		this.uniform4f(u, 'priorView', ...state.priorViewGl);
-		this.uniform1f(u, 'resolve', state.resolve);
 		this.uniform2f(u, 'old', state.oldRegion, state.oldIsland);
 		this.uniform1f(u, 'blend', state.blend);
 		this.uniform1f(u, 'still', state.still);
 		gl.disable(gl.SCISSOR_TEST);
 		for (const layer of state.fields) {
-			const scissor = this.scissorForClip(state.viewGl, layer.clipGl);
-			if (scissor === 'empty') continue;
 			const field = this.fieldTextures(layer.fieldRevision);
 			const index = field ? field.index : this.textures.index;
 			const shore = field ? field.shore : this.textures.boundaries;
@@ -789,13 +840,7 @@ export class ReliefRenderer {
 			this.uniform4f(u, 'atlas', ...layer.atlasGl);
 			this.uniform1f(u, 'factor', layer.factor);
 			this.uniform2f(u, 'size', fieldW, fieldH);
-			if (scissor) {
-				gl.enable(gl.SCISSOR_TEST);
-				gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
-			} else {
-				gl.disable(gl.SCISSOR_TEST);
-			}
-			this.drawTriangle();
+			this.drawTideLayer(u, state, layer.clipGl);
 		}
 		gl.disable(gl.SCISSOR_TEST);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);

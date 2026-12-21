@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
+import type { MapEngine } from '../src/lib/engine';
 import { paddedFieldRect, viewRectBig } from '../src/lib/engine/big-world';
 import { cameraForPoint, limitCamera, viewForCamera, type Rect } from '../src/lib/engine/camera';
 import {
@@ -2133,5 +2134,140 @@ test.describe('Persistent Terrarium tile cache', () => {
 		expect(tabRequests.length).toBeGreaterThan(0);
 		expect(tabErrors).toEqual([]);
 		await tab.close();
+	});
+});
+
+test.describe('Barito terrain', () => {
+	test.use({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 1 });
+
+	async function selectTimur(page: Page) {
+		await page.getByRole('combobox').fill('Barito Timur');
+		await page.getByRole('option', { name: /Kabupaten Barito Timur/ }).click();
+	}
+
+	for (const interruption of ['Fit', 'a superseding field request']) {
+		test(`reduced motion recovers Timur detail after ${interruption}`, async ({ page }) => {
+			const errors = collectErrors(page);
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await openExplore(page);
+			const tile = '**/terrarium/10/836/515.png';
+			const gate = Promise.withResolvers<void>();
+			await page.route(
+				tile,
+				async (route) => {
+					await gate.promise;
+					await route.fulfill({ contentType: 'image/png', body: terrariumTilePng() });
+				},
+				{ times: 1 },
+			);
+			const pending = page.waitForRequest(tile);
+			await selectTimur(page);
+			await pending;
+			const first = await waitForAttrs(page, (data) => data['data-field-accepted'] === '1');
+			expect(first['data-detail-accepted']).toBe('0');
+
+			if (interruption === 'Fit') {
+				await page.getByRole('button', { name: /Fit Indonesia/ }).click();
+				await waitForAttrs(page, (data) => data['data-zoom-mode'] === 'responsive');
+				gate.resolve();
+				await waitForAttrs(page, (data) => data['data-stale-mask-replies'] === '1');
+				await selectTimur(page);
+			} else {
+				// Return as soon as Selatan supersedes the tile job, before its mask arrives.
+				await page.evaluate(() => {
+					const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+					const camera = map.getView().camera;
+					const node = document.querySelector('main.explore') as HTMLElement;
+					const observer = new MutationObserver(() => {
+						if (node.dataset.fieldRequested !== '2') return;
+						observer.disconnect();
+						map.flyToCamera(camera, 0);
+					});
+					observer.observe(node, { attributeFilter: ['data-field-requested'] });
+				});
+				await page.mouse.click(420, 415);
+				await waitForAttrs(page, (data) => Number(data['data-field-requested']) >= 2);
+				gate.resolve();
+			}
+
+			const returned = await waitForAttrs(
+				page,
+				(data) =>
+					data['data-camera'] === first['data-camera'] &&
+					data['data-terrain-z'] === '10' &&
+					data['data-field-source'] === 'worker',
+				15_000,
+			);
+			expect(returned['data-field-accepted']).toBe('2');
+			expect(returned['data-detail-accepted']).toBe('1');
+			expect(returned['data-terrain-error']).toBe('');
+			expect(returned['data-resolve']).toBe('1.0000');
+			expect(errors).toEqual([]);
+		});
+	}
+
+	test('normal motion keeps selected Timur texture sharp through a pan refill', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await openExplore(page);
+		await selectTimur(page);
+		await waitForAttrs(
+			page,
+			(data) =>
+				data['data-camera'] === '716.5703,438.4575,29.1864' &&
+				data['data-terrain-z'] === '10' &&
+				data['data-prior-active'] === 'false',
+		);
+		const result = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map') as HTMLCanvasElement;
+			const gl = canvas.getContext('webgl2')!;
+			const size = 128;
+			const pixels = new Uint8Array(size * size * 4);
+			// Track the same selected patch in world space, away from borders and UI.
+			function sharpness(dx: number) {
+				gl.readPixels(
+					667 + dx,
+					canvas.height - 330 - size,
+					size,
+					size,
+					gl.RGBA,
+					gl.UNSIGNED_BYTE,
+					pixels,
+				);
+				const luma = (i: number) =>
+					0.2126 * pixels[4 * i] + 0.7152 * pixels[4 * i + 1] + 0.0722 * pixels[4 * i + 2];
+				let sum = 0;
+				for (let y = 1; y < size - 1; y++) {
+					for (let x = 1; x < size - 1; x++) {
+						const i = y * size + x;
+						sum += Math.abs(
+							4 * luma(i) - luma(i - 1) - luma(i + 1) - luma(i - size) - luma(i + size),
+						);
+					}
+				}
+				return sum / (size - 2) ** 2;
+			}
+			const before = sharpness(0);
+			map.panByViewport(-89 / canvas.width, 0, 0);
+			const samples: number[] = [];
+			const deadline = performance.now() + 20_000;
+			while (performance.now() < deadline) {
+				await new Promise(requestAnimationFrame);
+				const view = map.getView();
+				if (view.fieldRevision === 1) continue;
+				if (view.priorActive) samples.push(sharpness(89));
+				if (view.detailAccepted === 2 && !view.priorActive) {
+					return { before, samples, after: sharpness(89) };
+				}
+			}
+			throw new Error('Timur refill did not settle');
+		});
+		expect(result.before).toBeGreaterThan(0);
+		expect(result.samples.length).toBeGreaterThan(0);
+		expect(Math.min(...result.samples, result.after)).toBeGreaterThan(result.before * 0.8);
+		expect(errors).toEqual([]);
 	});
 });
