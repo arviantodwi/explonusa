@@ -1,6 +1,33 @@
-<!-- verified against 3185697 on 2026-12-20 --> (uncommitted)
+<!-- last verified: 2026-12-21 -->
 
 # Testing and verification
+
+## Checks by change
+
+Use every row that applies. Run shared checks once. A full Playwright run covers the individual specs. For design implementations, also follow [Browser verification](#browser-verification).
+
+| Change                                      | Required checks                                                                                                                                                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documentation or agent instructions         | Run `pnpm exec vp fmt --check` with the changed Markdown paths. Check links, referenced files and commands, and confirm the [index](index.md) routes to every doc. No build or browser tests are needed for Markdown alone. |
+| UI or styling                               | Run `pnpm check` and the affected Playwright specs: `smoke` for the landing page, `explore` for map controls and panels, `responsive` for layout and resizing, `zoom` for zoom-specific presentation.                       |
+| State, interactions or curated content      | Run `pnpm check` and `pnpm exec playwright test e2e/explore.spec.ts`. Exercise changed flows missing from the suite manually.                                                                                               |
+| Map engine, shaders or runtime map textures | Run `pnpm check`, `pnpm build` and `pnpm test:e2e`.                                                                                                                                                                         |
+| Generated geography or generator            | Run the [generator and its mapping assertions](geography.md#generator), inspect the output diff and run the affected `explore`, `responsive` or `zoom` specs. Include `pnpm check` for code changes.                        |
+| Region accessors, search or CPU picking     | Run `pnpm check` and the affected `explore`, `responsive` or `zoom` specs.                                                                                                                                                  |
+| Dependencies or project configuration       | Run `pnpm check`, `pnpm build` and `pnpm test:e2e`.                                                                                                                                                                         |
+
+For targeted runs, pass one or more files to Playwright, for example `pnpm exec playwright test e2e/explore.spec.ts e2e/responsive.spec.ts`. When a build is required, confirm `build/index.html` and `build/_app/` exist and the output excludes QA fixtures and dev hooks.
+
+If a required check is blocked, report the missing prerequisite and what remains unverified. Check the [coverage gaps](#what-is-not-covered-by-automated-tests) before relying on a passing suite.
+
+## Browser verification
+
+Never use the built-in browser in Pencil / Pen.dev (the Pen app, exposed through the `pencil` MCP) to verify a design implementation. Use Pen for design inspection and authorized design edits only. Keep [approved design sources](engine.md#approved-shaders-and-textures) read-only.
+
+1. Follow [development server management](architecture.md#development-server-management). Use **Chrome DevTools MCP** or **OpenChamber Web** to control a browser on the running app.
+2. Match the reference route, viewport, device pixel ratio and UI state. For a map comparison, match the camera, selection and motion settings too.
+3. Wait for fonts, images, map data and transitions to settle before capturing screenshots. Compare the result with the design, exercise affected interactions and responsive layouts, and inspect the browser console for errors.
+4. Report which views you checked and any discrepancies. If neither tool is available, report visual verification as blocked and still run the required automated checks. Passing Playwright tests alone cannot establish visual agreement with the design.
 
 ## Commands
 
@@ -8,11 +35,11 @@
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables type-aware lint and type check. Generated JSON under `src/lib/data/*.generated.json`, `.openchamber/**` plan files, build output and test output are ignored by Oxfmt. |
 | `pnpm build`                            | `vp build`: SvelteKit + adapter-static production build into `build/`.                                                                                                                                                                                              |
-| `pnpm test:e2e`                         | `playwright test`: starts `pnpm dev --host 127.0.0.1 --port 4173 --strictPort`, runs 40 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                         |
+| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 40 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                      |
 | `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                                                          |
 | `pnpm exec playwright install chromium` | Install/update the Playwright browser if the cache is empty. Chromium 1260 / Chrome for Testing 161.0.8219.4 is installed on this host.                                                                                                                             |
 
-Vite+ allows one dev server per project. Stop a manual `pnpm dev` before `pnpm test:e2e`. Playwright shuts its own webServer down; check ports 4173 and 4174 if a run is interrupted.
+Check [server ownership](architecture.md#development-server-management) first. Outside CI, Playwright reuses a responding server on `127.0.0.1:4173` without checking its project or checkout. If the port is free, let Playwright start and stop its own dev server. CI requires the port to be free.
 
 ## Playwright configuration and determinism
 
@@ -168,10 +195,3 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 - Mobile `<=820px` styles were preserved and previously manually checked; the 40-test suite focuses desktop responsive, zoom, recovery/continuity and persistent cache behavior.
 - Persistent tile cache tests use synthetic tiles and a fresh Playwright browser context/IndexedDB per test; real IndexedDB quota pressure, private-mode denials and cross-tab eviction are covered by code inspection/fallback behavior rather than live OS quota simulation.
 - No committed visual snapshot baseline is used; fixture reference thresholds and geometry assertions are the regression guard.
-
-## When changing behavior
-
-1. Run `pnpm exec vp check --fix` for mechanical formatting/lint fixes, then `pnpm check`.
-2. Run `pnpm test:e2e` with no manual dev server running (or run a single spec with `pnpm exec playwright test e2e/zoom.spec.ts -g "..."`).
-3. Run `pnpm build` and verify `build/index.html` plus `build/_app/` exist and QA fixtures are not shipped.
-4. If a doc section becomes inaccurate, update the doc and its stamp as described in `docs/index.md`.

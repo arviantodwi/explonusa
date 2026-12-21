@@ -1,4 +1,4 @@
-<!-- verified against 3185697 on 2026-12-20 --> (uncommitted)
+<!-- last verified: 2026-12-21 -->
 
 # Map engine
 
@@ -25,7 +25,11 @@ The engine lives in `src/lib/engine/` as framework-free TypeScript. `/explore` c
 
 ## Approved shaders and textures
 
-Runtime shader files are copied byte-for-byte from the approved design assets and were not modified:
+- Treat the original design files under `/Users/arvi/Repos/Designs/exonusa` as read-only build inputs. Never modify them or close the Pen document.
+- Keep approved shader and texture copies byte-identical. Do not edit them for styling or debugging. For a confirmed shader compilation failure, limit any fix to the wrapper and document and report it.
+- Never load the superseded pair in `src/lib/engine/shaders/archive/` or import `e2e/fixtures/zoom-qa/` into the app.
+
+Approved runtime shaders:
 
 | File                                        | Bytes  | SHA-256                                                            |
 | ------------------------------------------- | ------ | ------------------------------------------------------------------ |
@@ -74,7 +78,7 @@ Worker field pixel dimensions are `round(buffer.width*1.11) x round(buffer.heigh
 | Pass 2  | FBO scene, buffer size           | `responsive-tide.glsl`, units 0 `u_content`, 1 `u_index` (home), 2 `u_shore` (boundaries-20)                                                   | `u_time`, `u_mouse`, `u_region`, `u_island`, `u_reveal`, `u_amount`.                                                                                                                                                                                                                                       |
 | Display | Default framebuffer, buffer size | `display.glsl`, `u_scene`, `u_view`, `u_home`                                                                                                  | Screen -> q4 world via `u_view`; world -> home screen via `u_home`; GL y flip. At Fit `u_view == u_home` (1:1 rendering).                                                                                                                                                                                  |
 
-Coverage gets mipmaps on WebGL2; overview, index, boundaries, wings, mid-relief and vertical-context use LINEAR with `CLAMP_TO_EDGE`. Static PNG uploads use `flipY`, `colorSpaceConversion:'none'`, `premultiplyAlpha:'none'`, `preserveDrawingBuffer:true`.
+The renderer requests WebGL2 first and falls back to WebGL1, with `preserveDrawingBuffer: true`. Coverage gets mipmaps on WebGL2; overview, index, boundaries, wings, mid-relief and vertical-context use LINEAR with `CLAMP_TO_EDGE`. Static PNG uploads use `flipY`, `colorSpaceConversion:'none'`, `premultiplyAlpha:'none'`.
 
 ## Zoom path (z > 1.12)
 
@@ -135,6 +139,8 @@ Reachable render-path audit (rapid pan/zoom during flights, superseded replies, 
 
 ## Public API and QA surface
 
+Keep `src/lib/engine/` framework-free: no Svelte imports, components or runes. Follow [ExploreMap.svelte](../src/lib/components/ExploreMap.svelte) for the `createMap` call, callbacks and teardown. Route UI state through [the discovery singleton](architecture.md#state).
+
 `createMap(canvas, options)` defaults `maxZoom` to 160 (`MAX_ZOOM`). Options: `assetBase`, `initialCamera`, `maxZoom`, `pickFallback`, `onHover`, `onSelect`, `onView`, `onReady`, `onError`. `MapEngine` keeps the prior methods (`ready`, `isReady`, `getView`, `project`, `pickWorld`, `pickClient`, `setSelected`, `setHover`, `clearHover`, `focusBounds`, `focusPoint`, `zoomBy`, `panByViewport`, `flyToCamera`, `flyHome`, `reset`, `destroy`) and adds `setTileCacheEnabled(enabled)`, `setTilePrefetchEnabled(enabled)`, `setTileCacheBudgetBytes(bytes)` and `getTileCacheStats()` (returning the `TileCacheStats` promise). Public camera/rect coordinates remain q4 1600x960; `big-world.ts` converts internally to BIG/GL.
 
 `MapView` includes `home`, `homeScale` plus non-visual zoom state: `zoomMode` (`responsive|zoom`), `definition`, `fieldSource` (`home|worker`), `fieldZ`, `fieldRevision`, `fieldWidth`, `fieldHeight`, `fieldRect`, `terrainSource` (`overview|mid|local`), `terrainZ`, `terrainStep`, `terrainRevision`, `fieldAccepted`, `fieldRequested`, `staleMaskReplies`, `detailAccepted`, `localTerrainCount`, `workerMid`, `reducedMotion`, `stillTime`, `resolve`, `priorActive`, `terrainError`, `workerError`, `workerRejected`, `workerRestarts`. `ExploreMap.svelte` publishes the state fields used by tests as `data-*` attributes on `main.explore` (`data-map-ready`, `data-camera`, `data-home-scale`, `data-zoom-mode`, `data-definition`, `data-field-*`, `data-terrain-source/z/step/error`, `data-stale-mask-replies`, `data-detail-accepted`, `data-worker-*`, `data-reduced-motion`, `data-still-time`, `data-resolve`, `data-prior-active`) and exposes `window.__explonusaMap` (plus the dev-only `window.__explonusaTileCache` cache hook) only in dev builds for e2e control. `resolve`/`priorActive` are updated on rendered frames; worker failure messages are diagnostic and never throw uncaught page errors.
@@ -146,11 +152,7 @@ Reachable render-path audit (rapid pan/zoom during flights, superseded replies, 
 - Rapid camera changes without valid overlap can still briefly fall back to home masks or mid relief until the newest field/terrain arrives, but a fixed-zoom pan inside the retained valid crop keeps detailed local terrain over its overlap instead of dropping the whole frame. New field/terrain arrivals crossfade in world space over 420 ms; screen-space pointer selection switches immediately and per-point picking uses one whole field. Stale worker protocol replies are replayed once on a fresh worker URL; a long-lived dev tab that missed HMR updates needs a hard reload. Transient tile failures retry once with a cache reload plus bounded terrain-only retries; permanent failure stops after the bounded budget on mid/overview without spinning.
 - The live zoom look is unchanged: approved shaders/textures remain byte-identical and the clean Tana Toraja 6.5x render matches the approved zs9IT/ObV6s/BGhzu detail character in both Helium (Chromium 159 Metal) and Chromium 161 after the exact PNG decode fix (see `docs/testing.md`).
 - Local Terrarium detail requires 8-bit non-interlaced 256x256 RGB/RGBA PNG tiles and `DecompressionStream('deflate')` in the worker; if a tile uses another PNG format or the API is unavailable, the error is reported and the approved mid/overview relief remains instead of risking color-managed elevation corruption.
-- The persistent tile cache is best-effort warm-session storage (IndexedDB or memory fallback), not an offline guarantee: first visits and evicted tiles still hit the network, prefetch only starts after real gestures/focus and can be skipped by save-data/hidden/disabled/fallback states, and no whole-map seed or invalidation UI exists. Cache Storage fallback was cut in favor of direct memory-only degradation.
+- The persistent tile cache is best-effort storage. First visits and evicted tiles still hit the network. Memory fallback allows prefetch for the current session; save-data, hidden tabs or disabled cache/prefetch settings suppress it. There is no whole-map seed or invalidation UI.
 - SwiftShader rendering of deep zoom local relief is CPU-slow; the suite uses reduced motion for deterministic worker/terrain tests and stubs Terrarium requests. Optional motion downscaling is not implemented (only the existing software pass-2 throttle remains).
 - `qa-fixture.ts` uses WebGL1 with the approved shader sources and QA bindings; on this host's SwiftShader its reference-PNG residuals are larger than the design agent's reported 1/3/7 max (see `docs/testing.md`) while mean errors remain below 1/255. Fit parity with the same shaders is at most 1/255.
 - Multi-island regions still use the dominant metadata island for search/library selections; pointer picks preserve exact pixel island ids. CPU fallback picking uses the compact 0.35 world-px geometry approximation.
-
-## Version pins
-
-- SvelteKit `2.70.4`, Svelte `5.61.1` (avoid 5.62 `{@const}` deprecation from SvelteKit 2), Vite+ `1.10.0` bundling Vite core `8.4.2000`, Rolldown `1.4.0`, Oxlint `1.97.0`, Oxfmt `0.82.0`, tsrs `7.1.0-rc.1` and Vitest `5.1.2`; `pnpm-workspace.yaml` keeps the Vite/Vitest overrides. `pngjs` `7.0.0` is build-time-only for the generator and test helpers.

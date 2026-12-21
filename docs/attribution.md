@@ -1,4 +1,4 @@
-<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
+<!-- last verified: 2026-12-20 -->
 
 # Attribution
 

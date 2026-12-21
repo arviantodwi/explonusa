@@ -1,11 +1,11 @@
-<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
+<!-- last verified: 2026-12-21 -->
 
 # Geography and region data
 
 ## Sources
 
 - **Approved boundaries:** `/Users/arvi/Repos/Designs/exonusa/assets/vectors/indonesia-geographic-2026-06-smooth-20.svg`, 26,721,338 bytes, build-time only, never shipped. ViewBox `0 0 3200 1920`. Metadata: BIG BATASWILAYAH 12 June 2026, 38 provinces, 416 regencies and 98 cities, Wilayah ID aggregation, Kepmendagri codes, 20% coast / 10% inland / 0% international quadratic smoothing. It contains 559 paths: 514 `region-<prov>-<reg>` paths, 38 `border-...` province-border paths and 7 `country-...` neighbor paths.
-- **Big-2026 index texture:** `static/shaders/textures/indonesia-big-2026-index-20.png`, 3840x2304 RGB. Decoded with `key = r + 256*g + 65536*b`, `island = floor((key + 16) / 576)`, `region = key - 576*island`.
+- **Big-2026 index texture:** `static/shaders/textures/indonesia-big-2026-index-20.png`, 3840x2304 RGB. Decoded with `key = r + 256*g + 65536*b`, `island = floor((key + 16) / 576)`, `region = key - 576*island`. The highest island ID in the texture is 22688.
 - **Prototype name list:** the `names[]` array inside the prototype's `#geometry` JSON block (514 strings, one per region index). This is the order used by the index texture's region ids.
 - **Approved EPSG:4326 georeference (LRen7):** BIG CPU x east, y south; `lon(x) = 90.953823 + x / 35.46239902584`, `lat(y) = 12.819196 - (y + 64.8) / 35.4515643003`. The axis scales differ slightly and are never averaged. The old prototype formula is superseded. The approximate `world = svg * 0.5` relation is the q4UL7 1600x960 display frame; the approved BIG world uses `x = 0.6 * svgX` and `y = 0.6 * svgY - 64.8`, which is `x_big = 1.2*x_q4`, `y_big = 1.2*y_q4 - 64.8`.
 
@@ -35,7 +35,9 @@ screenY = Hcss / 2 + (worldY - 480) * s
 
 ## Generator
 
-`scripts/generate-geography.mjs` is the only producer of `src/lib/data/regions.generated.json`, `src/lib/data/geometry.generated.json` and `src/lib/data/masks.generated.json`.
+Change `scripts/generate-geography.mjs` and regenerate `regions.generated.json`, `geometry.generated.json` and `masks.generated.json` in `src/lib/data/`. Never hand-edit these outputs or renumber the region IDs. The index texture and prototype `names[]` define IDs 1..514 independently of SVG path order.
+
+Use the approved, read-only design sources. Adjust the input paths below to their local location. To check the generator without replacing tracked outputs, pass a temporary directory to `--out` and compare the three files with `src/lib/data/`.
 
 ```sh
 node scripts/generate-geography.mjs \
@@ -130,6 +132,8 @@ Typed accessors and helpers:
 - `boundsOfRegions(ids)` unions bboxes.
 
 ## Curated content and state mapping
+
+Edit `src/lib/data/places.ts` directly for places, guides, towns, pins, island labels and credits. These are separate from generated region data. Keep [attribution](attribution.md) in sync with credit changes.
 
 `src/lib/data/places.ts` contains 16 curated places: 8 photo places ported from `discovery.js` (Ulun Danu Beratan, Jatiluwih Rice Terraces, Tanah Lot, Lake Toba, Raja Ampat, Padar Island, Borobudur, Bunaken) with the original notes, authors, licences and Commons URLs, plus 8 landmark pins (Harau Valley, Belitung, Tanjung Puting, Derawan, Tana Toraja, Wakatobi, Baliem Valley, Cenderawasih Bay) with concise new notes. Photo files are in `static/images/discovery/`, 464,090 bytes total.
 

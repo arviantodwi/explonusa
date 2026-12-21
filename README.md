@@ -8,16 +8,9 @@ A SvelteKit 5 single-page app for exploring Indonesia through a responsive moonl
 
 ## Run
 
-```sh
-pnpm install
-pnpm dev
-pnpm check
-pnpm build
-pnpm preview
-pnpm test:e2e
-```
+Run `pnpm install`, then follow [development server management](docs/architecture.md#development-server-management) for the local dev and production preview commands. `pnpm build` creates the static site in `build/`.
 
-`pnpm dev` and `pnpm build` run through Vite+ (`vp`). `pnpm check` runs Oxfmt, Oxlint and tsrs type checking. `pnpm test:e2e` starts the dev server on `127.0.0.1:4173` and runs the Playwright Chromium suite. Only one Vite dev server can run per project at a time.
+`pnpm check` runs Oxfmt, Oxlint and tsrs type checking. `pnpm test:e2e` runs the Playwright Chromium suite and can reuse the local dev server.
 
 ## Data and approved assets
 
@@ -39,8 +32,8 @@ node scripts/generate-geography.mjs \
 
 ## Documentation
 
-- Start with `docs/index.md` for the complete doc routing list.
-- Agent rules and architecture constraints live in `AGENTS.md`.
-- Engine contract and verification notes live in `docs/engine.md` and `.agents/skills/map-engine/SKILL.md`.
+- Start with [docs/index.md](docs/index.md) for technical guidance, required skills and documentation maintenance.
+- [AGENTS.md](AGENTS.md) covers the agent workflow and collaboration rules.
+- See [Checks by change](docs/testing.md#checks-by-change) for verification requirements.
 
 Attribution for boundaries, terrain, photography and fonts is in `docs/attribution.md` and in the in-app Credits popover.

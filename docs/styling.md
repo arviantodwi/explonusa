@@ -1,4 +1,4 @@
-<!-- verified against 107c9e7 on 2026-12-20 --> (uncommitted)
+<!-- last verified: 2026-12-21 -->
 
 # Styling
 
@@ -105,4 +105,4 @@ The QHD frame `PtrnB` draws its Map position container at 298 px wide (with a 29
 2. Keep component CSS scoped. Use `:global(...)` only for Bits UI portal/trigger roots and scoped menu hooks.
 3. Preserve both reference contracts: q4UL7 at 1600x960, the `pe9hN` frames at 1920x1080 / 2560x1440 / 3840x2160 / 3440x1440, and the untouched `<=820px` mobile styles.
 4. Overlay positions come from `discovery.project` (responsive home camera), never static pixel offsets.
-5. Re-run `pnpm check`, `pnpm build`, `pnpm test:e2e` and compare 1600x960 plus the four desktop frames and the three zoom QA presets (`e2e/zoom.spec.ts`).
+5. Follow [Checks by change](testing.md#checks-by-change). For layout changes, compare the affected desktop frames and check mobile manually if impacted. For zoom presentation changes, compare the three QA presets in `e2e/zoom.spec.ts`.

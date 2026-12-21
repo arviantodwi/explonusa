@@ -1,15 +1,41 @@
-<!-- verified against 3185697 on 2026-12-20 --> (uncommitted)
+<!-- last verified: 2026-12-21 -->
 
 # Architecture
 
+## Local development
+
+Run `pnpm install` to install dependencies. See [Checks by change](testing.md#checks-by-change) for lint, type checking and tests.
+
+### Development server management
+
+Use one Vite+ dev server per project. Bind to `127.0.0.1` and pass `--strictPort` so a conflict fails visibly. The commands below set the ports explicitly.
+
+| Purpose                                                | Command                                                  |
+| ------------------------------------------------------ | -------------------------------------------------------- |
+| Development, browser verification and local Playwright | `pnpm dev --host 127.0.0.1 --port 4173 --strictPort`     |
+| Production preview after `pnpm build` writes `build/`  | `pnpm preview --host 127.0.0.1 --port 4174 --strictPort` |
+
+- Before starting a server or running Playwright, check the project’s tmux session and the target port. For example, `lsof -nP -iTCP:4173 -sTCP:LISTEN` identifies the listener. Check its command and working directory to confirm the server type and checkout.
+- Reuse a matching server. If a different process owns the port or this project is already running on another port, resolve the conflict before continuing. Never silently switch ports, bypass the Vite+ lock or stop someone else's server.
+- Run long-lived servers in the project’s `oc-explonusa` tmux session. Wait for a successful HTTP response from the intended route, such as `curl -fsS -o /dev/null http://127.0.0.1:4173/explore`, before [browser verification](testing.md#browser-verification).
+- Stop temporary servers you started once verification is complete and confirm the port is free. Preserve pre-existing servers and any server the user asked to keep running.
+
 ## Stack and build
 
-- SvelteKit `2.70.4` + Svelte `5.61.1` + TypeScript `6.0.3` strict, package manager pnpm `12.30.1`, Node `26.15.1`.
+- SvelteKit `2.70.4` + Svelte `5.61.1` + TypeScript `6.0.3` strict. [package.json](../package.json) declares pnpm `^12.30.1` and Node `^26.15.1` under `devEngines`.
 - Vite+ `1.10.0` provides the dev/build commands, Oxlint, Oxfmt and tsrs type checking. `vite.config.ts` imports `defineConfig` from `vite-plus`.
 - `@sveltejs/adapter-static` `3.0.11` with `sveltekit({ adapter: adapter({ fallback: 'index.html' }) })` in `vite.config.ts`. There is no `svelte.config.js`; SvelteKit 2.62+ accepts the kit config directly from the Vite plugin.
 - `src/routes/+layout.ts` exports `ssr = false`. Every route is client-rendered; `build/index.html` is the SPA shell (`build/` also contains `_app/`, `favicon.svg`, `robots.txt`). Static hosts must rewrite unknown paths to `index.html`.
-- There are no `+server.ts`, `+page.server.ts` or `+layout.server.ts` files and no runtime backend.
-- Runtime dependencies: `bits-ui` `2.24.3` (headless popovers). Everything else is a dev dependency: Fontsource variable Inter/Manrope `5.3.2`, Playwright `1.66.1`, `pngjs` `7.0.0` (build-time generator), Svelte/Kit/Vite+ packages.
+- Keep the app a static SPA. Do not add server-only routes, a runtime backend, secrets or code that depends on SSR.
+- Runtime dependencies: `bits-ui` `2.24.3` (headless popovers only). Everything else is a dev dependency: Fontsource variable Inter/Manrope `5.3.2`, Playwright `1.66.1`, `pngjs` `7.0.0` (generator and test helpers), Svelte/Kit/Vite+ packages.
+
+### Before upgrading
+
+Check SvelteKit and Svelte compatibility before upgrading. The project pins Svelte `5.61.1` to avoid the `{@const}` deprecation in `5.62` affecting SvelteKit 2.
+
+Review [pnpm-workspace.yaml](../pnpm-workspace.yaml) for `engineStrict`, the `minimumReleaseAgeExclude` exception for Bits UI and the Vite and Vitest overrides. Keep the Vite core override.
+
+Run `pnpm exec vp toolchain` to inspect the installed versions or `pnpm exec vp <command>` for a specific tool. Vite+ `1.10.0` uses `@voidzero-dev/vite-plus-core` `8.4.2000` (Vite `8.4.2`, Rolldown `1.4.0`), Oxlint `1.97.0`, Oxfmt `0.82.0`, tsrs `7.1.0-rc.1` and Vitest `5.1.2`.
 
 ## Routes and shell
 
@@ -58,7 +84,7 @@ Popovers use Bits UI `Popover` in `MapTools`, `MapPosition` and `CreditsButton`.
 
 ## State
 
-`DiscoveryState` in `src/lib/state/discovery.svelte.ts` is a rune-based class exported as a singleton `discovery`.
+Use the single `discovery` instance of `DiscoveryState` in `src/lib/state/discovery.svelte.ts`. Keep map state out of panels. Sync selection through `setSelected` and receive hover changes through `onHover`. Keep assistant responses local to `DiscoveryState.ask()`; never send prompts to a network service.
 
 - Engine link: `setEngine(engine | null)`, callbacks `onView`, `onHover`, `onReady`, `onError`. `mapView` mirrors the latest `MapView`; `mapReady` and `mapError` drive the loading/error UI.
 - Map state: `hovered`, `selected`, `activeHit` (selected or hovered), `activeReadout` (town name/type or region short name/type/code), `project(x, y)`.
@@ -80,15 +106,12 @@ Popovers use Bits UI `Popover` in `MapTools`, `MapPosition` and `CreditsButton`.
 
 ## Operational notes
 
-- Runtime network requests are same-origin static assets (JS/CSS/fonts/shaders/textures/photos) plus Mapzen Terrarium tile PNGs only when zoom crosses 1.12x and the live worker requests local DEM detail. At Fit/`z <= 1.12` no worker or tiles are fetched. The map never calls a backend or AI service. Raw Terrarium PNG bytes are cached warm-session in IndexedDB (`explonusa-tiles` v1, `terrarium/{z}/{x}/{y}`, 500 MB raw-byte LRU; memory-only fallback when IndexedDB is unavailable/fails), so reloading a visited crop can render local terrain without network requests; prefetch warms parent focus pyramids and one idle neighbor ring only after real gestures/focus, skips save-data/hidden/disabled states, and is cancelled by superseding jobs/hidden/destroy/disable. Transient Terrarium fetch failures retry once with a cache reload, then record per-tile exponential backoff and a bounded terrain-only retry (`400/900/1800 ms`, max 3) without rebuilding masks; permanent failure remains on mid/overview without spinning or encoding missing tiles as zero. Partial fixed-zoom pans retain local elevation and worker masks wherever their valid overlap exists, drawing scissored multi-layer relief/tide and refilling ahead of the padded crop edge; animated flights prefetch their destination. Playwright stubs Terrarium requests for determinism (`e2e/helpers.ts`), with one kept 28-tile Tana Toraja z8 fixture for the terrain smoothness regression, synthetic 503 failure stubs for recovery/continuity tests and synthetic tiles/IndexedDB checks for cache tests; production builds ship no fixtures or dev hooks.
-- Only one Vite+ dev server can run for this project (`vite:command-lock`). Stop a manual `pnpm dev` before `pnpm test:e2e`, which starts its own server on port 4173.
-- `pnpm-workspace.yaml` holds the `engineStrict`, `minimumReleaseAgeExclude` (bits-ui 2.24.3), `overrides` for `vite`/`vitest` and `allowBuilds` settings that pnpm 12 writes. Do not remove the Vite core override.
+- The app loads same-origin static assets. Fit requires no worker or remote tiles. Zoomed views can request Mapzen Terrarium tiles for local terrain and keep a best-effort [tile cache](engine.md#persistent-tile-cache-and-prefetch). See [terrain fallback](engine.md#terrain-dem-streaming-and-fades) for network failures and [testing](testing.md#playwright-configuration-and-determinism) for deterministic tile stubs.
 - SvelteKit sync runs on `prepare`. `.svelte-kit/` and `build/` are ignored; see `.gitignore` for test output, env files and editor/OS files.
 
 ## Deferred or limited
 
 - No backend, accounts, server search or network AI. Saved/trips are local to the browser.
-- Zoom detail is wired from 1x to 160x: the responsive pair handles home/Fit/`z <= 1.12`; above 1.12x the approved zoom pair renders the camera view with live view-space worker masks and mid/local DEM terrain. Mid-relief z7 is lazy-loaded; Terrarium z8-z12 tiles stream under the 66-tile budget; missing tiles retry with backoff and bounded terrain-only retry then keep mid/overview, and a missing mid texture falls back to overview. Fixed-zoom panning keeps partial local terrain/worker masks over positive valid overlap with scissored fallback layers and coverage-driven refill, while animated flights prefetch their destination. The worker is imported through Vite `?worker&url` and stamps protocol 3 requests/replies (`masks`, detail-only `detail`, `prefetchTiles`, `cacheConfig`, `cacheStats`, `prefetchDone`, `detailUnavailable.retryable`); mismatched replies are rejected and replayed once on a fresh worker URL, and connected dev tabs reload when the worker or its dependencies change. Persistent tile caching is warm-session only (no service worker/offline, no seeded whole-map download, no invalidation UI); Cache Storage fallback was cut in favor of silent memory-only degradation when IndexedDB is unavailable or quota-pressured. No tiles deeper than z12 are requested; see `docs/engine.md` for the full contract and limits.
-- Optional render-resolution downscaling during motion is not implemented; only the existing software-renderer pass-2 throttle remains.
+- Local terrain detail depends on tile availability. See [engine limits](engine.md#known-limits) for zoom, offline use and rendering performance.
 - Guide itineraries cover the curated places; they are not turn-by-turn routes or live data.
 - Deep links to routes other than `/` and `/explore` require host rewrite to `index.html`; the app itself uses client-side routing only.
