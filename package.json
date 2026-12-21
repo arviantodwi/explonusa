@@ -9,6 +9,7 @@
 		"preview": "vp preview",
 		"prepare": "svelte-kit sync",
 		"check": "vp check",
+		"check:docs": "node scripts/check-docs.mjs",
 		"test:e2e": "playwright test"
 	},
 	"dependencies": {
@@ -22,6 +23,8 @@
 		"@sveltejs/kit": "2.70.4",
 		"@sveltejs/vite-plugin-svelte": "7.3.3",
 		"@types/node": "26.6.12",
+		"github-slugger": "2.0.0",
+		"markdown-it": "15.1.1",
 		"pngjs": "7.0.0",
 		"svelte": "5.61.1",
 		"typescript": "6.0.3",

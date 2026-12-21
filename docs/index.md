@@ -24,6 +24,7 @@ Start here. Read the relevant sections below and use [Checks by change](testing.
 
 ## Maintenance
 
-- Give each topic one home. Extend the closest document and link to it from other sections. Add every new document under `docs/` to this table. Update entries when scope or rough size changes substantially.
+- Give each topic one home. Extend the closest document and link to it from other sections. Link every new document under `docs/` in the first column of the table above. Update entries when scope or rough size changes substantially.
 - Start each file in `docs/` with `<!-- last verified: YYYY-MM-DD -->`. When a change invalidates guidance, correct it and check the affected sections against the implementation, configuration or test results before updating the date.
 - Keep the previous date for formatting or stamp conversions alone. Git records revision history.
+- Run `pnpm check:docs` after editing documentation or agent guidance. See [documentation checks](testing.md#documentation-checks) for supported references and limits.

@@ -23,11 +23,11 @@ Use one Vite+ dev server per project. Bind to `127.0.0.1` and pass `--strictPort
 ## Stack and build
 
 - SvelteKit `2.70.4` + Svelte `5.61.1` + TypeScript `6.0.3` strict. [package.json](../package.json) declares pnpm `^12.30.1` and Node `^26.15.1` under `devEngines`.
-- Vite+ `1.10.0` provides the dev/build commands, Oxlint, Oxfmt and tsrs type checking. `vite.config.ts` imports `defineConfig` from `vite-plus`.
+- Vite+ `1.10.0` provides the dev/build commands, Oxlint, Oxfmt and tsrs type checking. [vite.config.ts](../vite.config.ts) imports `defineConfig` from `vite-plus`.
 - `@sveltejs/adapter-static` `3.0.11` with `sveltekit({ adapter: adapter({ fallback: 'index.html' }) })` in `vite.config.ts`. There is no `svelte.config.js`; SvelteKit 2.62+ accepts the kit config directly from the Vite plugin.
 - `src/routes/+layout.ts` exports `ssr = false`. Every route is client-rendered; `build/index.html` is the SPA shell (`build/` also contains `_app/`, `favicon.svg`, `robots.txt`). Static hosts must rewrite unknown paths to `index.html`.
 - Keep the app a static SPA. Do not add server-only routes, a runtime backend, secrets or code that depends on SSR.
-- Runtime dependencies: `bits-ui` `2.24.3` (headless popovers only). Everything else is a dev dependency: Fontsource variable Inter/Manrope `5.3.2`, Playwright `1.66.1`, `pngjs` `7.0.0` (generator and test helpers), Svelte/Kit/Vite+ packages.
+- Runtime dependencies: `bits-ui` `2.24.3` (headless popovers only). Development dependencies include Fontsource variable Inter/Manrope `5.3.2`, Playwright `1.66.1`, `pngjs` `7.0.0` (generator and test helpers) and Svelte/Kit/Vite+ packages. The [documentation checker](testing.md#documentation-checks) uses `markdown-it` and `github-slugger` during development only.
 
 ### Before upgrading
 
@@ -107,7 +107,7 @@ Use the single `discovery` instance of `DiscoveryState` in `src/lib/state/discov
 ## Operational notes
 
 - The app loads same-origin static assets. Fit requires no worker or remote tiles. Zoomed views can request Mapzen Terrarium tiles for local terrain and keep a best-effort [tile cache](engine.md#persistent-tile-cache-and-prefetch). See [terrain fallback](engine.md#terrain-dem-streaming-and-fades) for network failures and [testing](testing.md#playwright-configuration-and-determinism) for deterministic tile stubs.
-- SvelteKit sync runs on `prepare`. `.svelte-kit/` and `build/` are ignored; see `.gitignore` for test output, env files and editor/OS files.
+- SvelteKit sync runs on `prepare`. `.svelte-kit/` and `build/` are ignored; see [.gitignore](../.gitignore) for test output, env files and editor/OS files.
 
 ## Deferred or limited
 

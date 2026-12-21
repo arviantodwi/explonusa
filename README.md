@@ -33,6 +33,7 @@ node scripts/generate-geography.mjs \
 ## Documentation
 
 - Start with [docs/index.md](docs/index.md) for technical guidance, required skills and documentation maintenance.
+- Run `pnpm check:docs` to check the index, verification dates, internal links and local file references.
 - [AGENTS.md](AGENTS.md) covers the agent workflow and collaboration rules.
 - See [Checks by change](docs/testing.md#checks-by-change) for verification requirements.
 

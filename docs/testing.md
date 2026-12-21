@@ -6,19 +6,29 @@
 
 Use every row that applies. Run shared checks once. A full Playwright run covers the individual specs. For design implementations, also follow [Browser verification](#browser-verification).
 
-| Change                                      | Required checks                                                                                                                                                                                                             |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documentation or agent instructions         | Run `pnpm exec vp fmt --check` with the changed Markdown paths. Check links, referenced files and commands, and confirm the [index](index.md) routes to every doc. No build or browser tests are needed for Markdown alone. |
-| UI or styling                               | Run `pnpm check` and the affected Playwright specs: `smoke` for the landing page, `explore` for map controls and panels, `responsive` for layout and resizing, `zoom` for zoom-specific presentation.                       |
-| State, interactions or curated content      | Run `pnpm check` and `pnpm exec playwright test e2e/explore.spec.ts`. Exercise changed flows missing from the suite manually.                                                                                               |
-| Map engine, shaders or runtime map textures | Run `pnpm check`, `pnpm build` and `pnpm test:e2e`.                                                                                                                                                                         |
-| Generated geography or generator            | Run the [generator and its mapping assertions](geography.md#generator), inspect the output diff and run the affected `explore`, `responsive` or `zoom` specs. Include `pnpm check` for code changes.                        |
-| Region accessors, search or CPU picking     | Run `pnpm check` and the affected `explore`, `responsive` or `zoom` specs.                                                                                                                                                  |
-| Dependencies or project configuration       | Run `pnpm check`, `pnpm build` and `pnpm test:e2e`.                                                                                                                                                                         |
+| Change                                      | Required checks                                                                                                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Documentation or agent instructions         | Run `pnpm check:docs` and `pnpm exec vp fmt --check` with the changed Markdown paths. Verify changed commands and claims against the project. No build or browser tests are needed for Markdown alone. |
+| Documentation checker                       | Run `pnpm check`, `pnpm check:docs` and `node --test scripts/check-docs.test.mjs`.                                                                                                                     |
+| UI or styling                               | Run `pnpm check` and the affected Playwright specs: `smoke` for the landing page, `explore` for map controls and panels, `responsive` for layout and resizing, `zoom` for zoom-specific presentation.  |
+| State, interactions or curated content      | Run `pnpm check` and `pnpm exec playwright test e2e/explore.spec.ts`. Exercise changed flows missing from the suite manually.                                                                          |
+| Map engine, shaders or runtime map textures | Run `pnpm check`, `pnpm build` and `pnpm test:e2e`.                                                                                                                                                    |
+| Generated geography or generator            | Run the [generator and its mapping assertions](geography.md#generator), inspect the output diff and run the affected `explore`, `responsive` or `zoom` specs. Include `pnpm check` for code changes.   |
+| Region accessors, search or CPU picking     | Run `pnpm check` and the affected `explore`, `responsive` or `zoom` specs.                                                                                                                             |
+| Dependencies or project configuration       | Run `pnpm check`, `pnpm build` and `pnpm test:e2e`.                                                                                                                                                    |
 
 For targeted runs, pass one or more files to Playwright, for example `pnpm exec playwright test e2e/explore.spec.ts e2e/responsive.spec.ts`. When a build is required, confirm `build/index.html` and `build/_app/` exist and the output excludes QA fixtures and dev hooks.
 
 If a required check is blocked, report the missing prerequisite and what remains unverified. Check the [coverage gaps](#what-is-not-covered-by-automated-tests) before relying on a passing suite.
+
+## Documentation checks
+
+`pnpm check:docs` runs [the checker](../scripts/check-docs.mjs) offline. It reports failures as `file:line` and exits with a nonzero status if any checks fail.
+
+- Every Markdown document under `docs/` needs a [routing table entry and a first-line verification date](index.md#maintenance). The checker validates the calendar date. The author still needs to verify the content.
+- The checker also scans `README.md`, `AGENTS.md` and project skill files. It checks Markdown links and images against the checkout, including GitHub-style heading fragments in Markdown. Relative links resolve from the containing file; a leading slash refers to the repository root.
+- For inline code, use a full path starting with `src/`, `static/`, `scripts/`, `e2e/`, `docs/` or `.agents/`, or an explicit `./` or `../` path relative to the document. Use a Markdown link for a root file such as [package.json](../package.json).
+- External URLs, fenced examples, bare filenames, globs, numeric ranges and generated build output in code spans are outside the check. Run the [regression tests](../scripts/check-docs.test.mjs) when changing the checker.
 
 ## Browser verification
 
@@ -34,6 +44,7 @@ Never use the built-in browser in Pencil / Pen.dev (the Pen app, exposed through
 | Command                                 | What it runs                                                                                                                                                                                                                                                        |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables type-aware lint and type check. Generated JSON under `src/lib/data/*.generated.json`, `.openchamber/**` plan files, build output and test output are ignored by Oxfmt. |
+| `pnpm check:docs`                       | Validate documentation routing, stamps, links and file references.                                                                                                                                                                                                  |
 | `pnpm build`                            | `vp build`: SvelteKit + adapter-static production build into `build/`.                                                                                                                                                                                              |
 | `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 40 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                      |
 | `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                                                          |
@@ -43,7 +54,7 @@ Check [server ownership](architecture.md#development-server-management) first. O
 
 ## Playwright configuration and determinism
 
-`playwright.config.ts`: `testDir: './e2e'`, one worker, `retries: 0` outside CI, `timeout: 120_000`, base Chromium project with `1600x960`, per-test viewport/DPR/reduced-motion overrides; `webServer.command` runs dev on `127.0.0.1:4173` with `reuseExistingServer` outside CI; `trace: 'on-first-retry'`.
+[playwright.config.ts](../playwright.config.ts): `testDir: './e2e'`, one worker, `retries: 0` outside CI, `timeout: 120_000`, base Chromium project with `1600x960`, per-test viewport/DPR/reduced-motion overrides; `webServer.command` runs dev on `127.0.0.1:4173` with `reuseExistingServer` outside CI; `trace: 'on-first-retry'`.
 
 - **Terrarium stub and kept fixture:** `e2e/helpers.ts` intercepts every `elevation-tiles-prod/terrarium` request inside the page (including worker fetches) and returns a valid deterministic 256x256 PNG tile by default. `stubTorajaTerrarium` instead serves 28 kept real Mapzen Terrarium z8 PNGs for the Tana Toraja 6.5x field (`e2e/fixtures/terrarium-toraja/8/209..215/128..131.png`, ~3.0 MB, test-only and never shipped) and records requested URLs. `breakTerrarium` returns an invalid image body so fetch succeeds and decode fails deterministically without relying on the network; `breakMidRelief` does the same for the lazy mid-relief PNG.
 - **QA fixtures:** `e2e/fixtures/zoom-qa/` holds byte-identical copies of `zoom-qa.json`, the nine QA field textures and the three reference PNGs. They are test fixtures only; the app never imports them. The fixture tests route `/__zoomqa__/**` to these files (and to the production overview/coverage/wings/mid textures).
@@ -187,7 +198,7 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 
 ## What is not covered by automated tests
 
-- No Vitest/unit suite is configured; pure geometry/camera math and worker internals are covered indirectly by e2e, the generator assertions and manual probes.
+- The app has no unit suite. Geometry, camera math and worker internals are covered indirectly by e2e, the generator assertions and manual probes. The documentation checker has separate Node tests.
 - Automated cross-browser coverage is Chromium 161 only; WebGL1/WebGL2 paths are both implemented, with the app preferring WebGL2 and the QA fixture harness using WebGL1. Manual Helium (Chromium 159, Metal) and production-preview checks are recorded above (including the exact PNG decode fix); Safari/Firefox are not automated.
 - Real Mapzen network variability is replaced by deterministic synthetic tiles (and the kept 28-tile Tana Toraja fixture for the smoothness regression and exact decoder test) in tests; manual live-network checks on dev and production preview in Helium and Chromium 161 confirmed real-tile Tana Toraja 6.5x/12x/24x, Bali, Banyuwangi, Jembrana and other rugged places in the app.
 - Tiles are capped at z12; behavior beyond z12 (160x magnification of z12 detail) is exercised for state/range but not compared to a reference image.
