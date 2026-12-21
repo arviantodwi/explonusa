@@ -49,7 +49,7 @@ export interface RefinementHandlers {
 	}) => void;
 	/** A reply was rejected as stale; `restarts` is the number of fresh worker spawns so far. */
 	onStale?: (rejected: number, restarts: number) => void;
-	onError?: (error: Error) => void;
+	onError?: (error: Error, current?: number) => void;
 }
 
 interface PendingStats {
@@ -146,7 +146,7 @@ export class RefinementPipeline {
 				clearTimeout(pending.timer);
 				pending.resolve(message.stats);
 			} else if (message.type === 'error') {
-				this.handlers.onError?.(new Error(message.message));
+				this.handlers.onError?.(new Error(message.message), message.current);
 			}
 		};
 		worker.onerror = (event) => {
@@ -195,7 +195,7 @@ export class RefinementPipeline {
 		return this.current;
 	}
 
-	requestMasks(job: Omit<MaskFieldJob, 'current'>): number {
+	requestMasks(job: Omit<MaskFieldJob, 'current'>, deferDetail = false): number {
 		if (this.disposed) throw new Error('Refinement pipeline has been disposed.');
 		if (!this.worker) throw new Error('Zoom worker is unavailable.');
 		const current = ++this.current;
@@ -203,6 +203,7 @@ export class RefinementPipeline {
 			type: 'masks',
 			protocol: ZOOM_WORKER_PROTOCOL,
 			current,
+			deferDetail,
 			...job,
 		};
 		this.latestJob = request;

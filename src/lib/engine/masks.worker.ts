@@ -679,5 +679,5 @@ ctx.onmessage = ({ data }) => {
 		});
 		return;
 	}
-	requestDetail(data, abort.signal);
+	if (!data.deferDetail) requestDetail(data, abort.signal);
 };

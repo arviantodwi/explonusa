@@ -117,6 +117,15 @@ interface Flight {
 	ms: number;
 }
 
+interface WheelZoom {
+	pending: Camera | null;
+	settleTimer: number | null;
+	hover: TouchPoint | null;
+	anchor: TouchPoint;
+	lastCommit: number | null;
+	outRate: number;
+}
+
 interface TouchPoint {
 	x: number;
 	y: number;
@@ -198,7 +207,7 @@ function sameZoom(a: number, b: number): boolean {
 	return Math.abs(a - b) <= PARTIAL_ZOOM_EPSILON;
 }
 
-/** Plan rule for fixed-zoom panning: any positive valid overlap is retained. */
+/** Fixed-zoom pans and wheel gestures can reuse any positive valid overlap. */
 function partialCoverageAllowed(bigView: Rect, rect: Rect): boolean {
 	const overlap = intersectRects(bigView, rect);
 	return overlap[2] > 0 && overlap[3] > 0;
@@ -251,6 +260,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let lastFrame = 0;
 	let lastSceneAt = 0;
 	let flight: Flight | null = null;
+	let wheel: WheelZoom | null = null;
 	let selected: RegionHit | null = null;
 	let hover: RegionHit | null = null;
 	let active: RegionHit | null = null;
@@ -276,9 +286,14 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let requestEpoch = 0;
 	let cameraEpoch = 0;
 	let refineTimer: number | null = null;
+	let refineDue = false;
 	let pendingRequestRect: Rect | null = null;
 	let pendingRequestCameraZ = 0;
-	let pendingRequestInFlight = false;
+	let pendingWheelRequest = false;
+	let activeMaskId = 0;
+	let maskStartedAt = 0;
+	let lastMaskMs = REFINE_DELAY_MS;
+	let failedMask: { key: string; epoch: number } | null = null;
 	let forceRefill = false;
 	let prefetch: { id: number; target: Camera; rect: Rect; zoom: number } | null = null;
 	let currentField: FieldRecord = HOME_FIELD_RECORD;
@@ -346,7 +361,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (currentField.source === 'worker') {
 			if (rectContains(currentField.rectCpu, big)) return currentField;
 			if (
-				sameZoom(currentField.cameraZ, camera.z) &&
+				(wheel?.lastCommit != null || sameZoom(currentField.cameraZ, camera.z)) &&
 				partialCoverageAllowed(big, currentField.rectCpu)
 			) {
 				return currentField;
@@ -361,7 +376,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			const contained = rectContains(valid, bigView);
 			const partial =
 				!contained &&
-				sameZoom(localTerrain.cameraZ, camera.z) &&
+				(wheel?.lastCommit != null || sameZoom(localTerrain.cameraZ, camera.z)) &&
 				partialCoverageAllowed(bigView, valid);
 			if (contained || partial) {
 				return {
@@ -592,8 +607,29 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		frame = requestAnimationFrame(paint);
 	}
 
+	function releaseIncompatibleRequest(targetView: MapView): void {
+		// A cancelled retry has no worker reply left to release its view key.
+		const pendingRect =
+			pendingRequestRect ?? (terrainRetryTimer !== null ? acceptedFieldJob?.view : null);
+		if (
+			pendingRect &&
+			(targetView.camera.z <= ZOOM_DEFINITION_START ||
+				!sameZoom(pendingRequestCameraZ, targetView.camera.z) ||
+				!rectContains(pendingRect, viewRectBig(targetView)))
+		) {
+			cancelTerrainRetry();
+			releaseLatestPending(pendingRequestId);
+		}
+	}
+
+	function clearWheel(): void {
+		if (wheel?.settleTimer != null) window.clearTimeout(wheel.settleTimer);
+		wheel = null;
+	}
+
 	function flightTo(target: Camera, ms: number, keepFocusPrefetch = false): void {
 		if (destroyed) return;
+		clearWheel();
 		if (!keepFocusPrefetch) clearPendingFocusPrefetch();
 		clearIdlePrefetchTimer();
 		prefetch = null;
@@ -603,18 +639,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (limited.z <= ZOOM_DEFINITION_START) clearPendingFocusPrefetch();
 		const targetView = viewForCamera(limited, size.width, size.height, maxZoom);
 		cameraEpoch++;
-		// A cancelled retry has no worker reply left to release its view key.
-		const pendingRect =
-			pendingRequestRect ?? (terrainRetryTimer !== null ? acceptedFieldJob?.view : null);
-		if (
-			pendingRect &&
-			(limited.z <= ZOOM_DEFINITION_START ||
-				!sameZoom(pendingRequestCameraZ, limited.z) ||
-				!rectContains(pendingRect, viewRectBig(targetView)))
-		) {
-			cancelTerrainRetry();
-			releaseLatestPending(pendingRequestId);
-		}
+		releaseIncompatibleRequest(targetView);
 		if (reduced || ms <= 0) {
 			camera = limited;
 			flight = null;
@@ -647,6 +672,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	}
 
 	function clearRefineTimer(): void {
+		refineDue = false;
 		if (refineTimer !== null) {
 			window.clearTimeout(refineTimer);
 			refineTimer = null;
@@ -780,12 +806,16 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		return (
 			camera.z > ZOOM_DEFINITION_START &&
 			flight === null &&
+			!wheel?.pending &&
+			wheel?.settleTimer == null &&
+			!pendingRequestRect &&
 			!drag &&
 			priorState === null &&
 			lastResolveValue >= 1 &&
 			prefetchAllowedNow() &&
 			currentField.source === 'worker' &&
 			localTerrain !== null &&
+			localTerrain.revision === currentField.revision &&
 			acceptedFieldJob !== null &&
 			acceptedFieldJob.current === currentField.revision
 		);
@@ -860,7 +890,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		pendingRequestKey = '';
 		pendingRequestRect = null;
 		pendingRequestCameraZ = 0;
-		pendingRequestInFlight = false;
+		pendingWheelRequest = false;
 	}
 
 	function releaseLatestPending(resultId: number): void {
@@ -873,15 +903,46 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function replyAccepted(current: number, replyRect: Rect): boolean {
 		if (current !== pendingRequestId) return false;
 		if (prefetchStillValid(current)) return true;
-		if (camera.z <= ZOOM_DEFINITION_START) return false;
-		if (!sameZoom(pendingRequestCameraZ, camera.z)) return false;
-		refreshView();
-		return rectContains(replyRect, viewRectBig(view));
+		// A reply can arrive between the last wheel event and its paint.
+		const target = wheel?.pending ?? camera;
+		if (target.z <= ZOOM_DEFINITION_START) return false;
+		const size = canvasSize();
+		const big = viewRectBig(viewForCamera(target, size.width, size.height, maxZoom));
+		const contained = rectContains(replyRect, big);
+		if (sameZoom(pendingRequestCameraZ, target.z) && contained) return true;
+		if (!pendingWheelRequest || !wheel || (!wheel.pending && wheel.settleTimer === null)) {
+			return false;
+		}
+		// Detail belongs to an already promoted field. Never replace a better
+		// local crop on reversal or accept a partial terrain job at another zoom.
+		if (!pendingRequestRect) {
+			return (
+				contained &&
+				(!localTerrain ||
+					!rectContains(localTerrainValidRect(localTerrain), big) ||
+					localTerrain.cameraZ < pendingRequestCameraZ)
+			);
+		}
+		// Compare before attachField deletes the previous GPU index and shore.
+		// A reversal may already have returned to a sharper, fully covered view.
+		if (currentField.source === 'worker' && rectContains(currentField.rectCpu, big)) {
+			return (
+				contained &&
+				!sameZoom(currentField.cameraZ, target.z) &&
+				currentField.cameraZ < pendingRequestCameraZ
+			);
+		}
+		if (contained) return true;
+		// A rapidly expanding viewport can outrun even the wider wheel crop.
+		// Promote it only when it increases visible worker coverage.
+		const incoming = intersectRects(replyRect, big);
+		const previous =
+			currentField.source === 'worker' ? intersectRects(currentField.rectCpu, big) : null;
+		return incoming[2] * incoming[3] > (previous ? previous[2] * previous[3] : 0);
 	}
 
 	function zoomCovered(bigView: Rect): boolean {
 		if (
-			pendingRequestInFlight &&
 			pendingRequestRect !== null &&
 			sameZoom(pendingRequestCameraZ, camera.z) &&
 			rectContains(pendingRequestRect, bigView)
@@ -909,6 +970,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function handleMasks(result: MaskFieldResult): void {
 		if (destroyed || !renderer) return;
+		if (result.current === activeMaskId) {
+			activeMaskId = 0;
+			lastMaskMs = performance.now() - maskStartedAt;
+		}
 		if (!replyAccepted(result.current, result.view)) {
 			releaseLatestPending(result.current);
 			staleMaskReplies++;
@@ -916,6 +981,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			return;
 		}
 		renderer.attachField(result.current, result.w, result.h, result.ids, result.dist);
+		workerError = '';
 		currentField = {
 			revision: result.current,
 			source: 'worker',
@@ -926,14 +992,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			z: result.z,
 			cameraZ: result.z,
 		};
-		pendingRequestInFlight = false;
 		pendingRequestRect = null;
 		pendingRequestCameraZ = result.z;
 		fieldAcceptedCount++;
 		fieldArrivalPending = true;
 		cancelTerrainRetry();
 		terrainStateRevision = result.current;
-		terrainState = 'pending';
+		terrainState = pendingWheelRequest ? 'idle' : 'pending';
 		acceptedFieldJob = {
 			current: result.current,
 			view: [result.view[0], result.view[1], result.view[2], result.view[3]],
@@ -1065,26 +1130,20 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 					return;
 				}
 			}
-			const pipe = pipeline;
-			if (!pipe) return;
-			terrainState = 'pending';
-			try {
-				pipe.requestDetail({
-					...acceptedFieldJob,
-					view: [
-						acceptedFieldJob.view[0],
-						acceptedFieldJob.view[1],
-						acceptedFieldJob.view[2],
-						acceptedFieldJob.view[3],
-					],
-				});
-				requestFrame();
-			} catch (error) {
-				terrainState = 'failed';
-				workerError = error instanceof Error ? error.message : String(error);
-				requestFrame();
-			}
+			requestTerrain(acceptedFieldJob);
 		}, delay);
+	}
+
+	function requestTerrain(job: MaskFieldJob): void {
+		if (!pipeline) return;
+		terrainState = 'pending';
+		try {
+			pipeline.requestDetail(job);
+		} catch (error) {
+			terrainState = 'failed';
+			workerError = error instanceof Error ? error.message : String(error);
+		}
+		requestFrame();
 	}
 
 	function applyCacheConfig(): void {
@@ -1119,7 +1178,17 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 					workerRestarts = restarts;
 					requestFrame();
 				},
-				onError: (error) => {
+				onError: (error, current) => {
+					if (current !== undefined && current !== activeMaskId) return;
+					if (activeMaskId) {
+						const id = activeMaskId;
+						activeMaskId = 0;
+						if (id === pendingRequestId) {
+							// Suppress repeated paints at this camera, never a later visit.
+							failedMask = { key: pendingRequestKey, epoch: cameraEpoch };
+							releaseLatestPending(id);
+						}
+					}
 					workerError = error.message;
 					requestFrame();
 				},
@@ -1146,18 +1215,18 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		pendingRequestKey = key;
 		pendingRequestRect = [fieldRect[0], fieldRect[1], fieldRect[2], fieldRect[3]];
 		pendingRequestCameraZ = cameraZoom;
-		pendingRequestInFlight = true;
+		pendingWheelRequest = wheel !== null;
 		prefetch = null;
 		try {
 			const density = dims.w / (fieldRect[2] * cameraZoom);
-			const id = pipe.requestMasks({
-				view: viewRect,
-				w: dims.w,
-				h: dims.h,
-				z: cameraZoom,
-				density,
-			});
+			maskStartedAt = performance.now();
+			const id = pipe.requestMasks(
+				{ view: viewRect, w: dims.w, h: dims.h, z: cameraZoom, density },
+				pendingWheelRequest,
+			);
 			pendingRequestId = id;
+			activeMaskId = id;
+			failedMask = null;
 			requestEpoch = cameraEpoch;
 			fieldRequestCount++;
 			if (prefetchTarget) {
@@ -1168,26 +1237,50 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			flushPendingFocusPrefetch();
 			return true;
 		} catch (error) {
+			failedMask = { key, epoch: cameraEpoch };
 			releasePendingRequest();
 			workerError = error instanceof Error ? error.message : String(error);
 			return false;
 		}
 	}
 
-	function requestRefineNow(): void {
-		if (destroyed || !renderer || !ready) return;
-		if (camera.z <= ZOOM_DEFINITION_START || flight) return;
-		refreshView();
+	function markRefinementDue(): void {
+		clearRefineTimer();
+		refineDue = true;
+		if (wheel) {
+			// Paint commits all wheel events before choosing the latest target.
+			requestFrame();
+			return;
+		}
+		// Preserve the existing timer order for focus: even on a slow frame,
+		// dispatch masks before the parent tile flush or the worker cancels it.
 		const size = canvasSize();
-		if (!size.width || !size.height) return;
-		const bigView = viewRectBig(view);
-		if (!forceRefill && zoomCovered(bigView)) return;
-		const buffer = bufferSize(size.width, size.height);
-		const fieldRect = paddedFieldRect(bigView, 0.055);
-		const dims = fieldTargetSize(buffer.width, buffer.height);
-		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${camera.z.toFixed(4)}`;
-		if (!forceRefill && key === pendingRequestKey) return;
-		issueFieldRequest(fieldRect, camera.z, dims, key, null);
+		scheduleRefinement(viewForCamera(camera, size.width, size.height, maxZoom));
+	}
+
+	function scheduleWheelSettle(gesture: WheelZoom): void {
+		if (gesture.settleTimer !== null) window.clearTimeout(gesture.settleTimer);
+		if (camera.z <= ZOOM_DEFINITION_START) {
+			releaseIncompatibleRequest(view);
+			wheel = null;
+			return;
+		}
+		if (terrainRetryTimer !== null) releaseIncompatibleRequest(view);
+		gesture.settleTimer = window.setTimeout(() => {
+			gesture.settleTimer = null;
+			if (!gesture.pending) markRefinementDue();
+		}, REFINE_DELAY_MS);
+	}
+
+	function wheelRefillView(target: MapView): MapView {
+		// A timer or a worker reply can wake paint after scrolling has stopped.
+		// Only extrapolate on a frame that actually moved the camera outward.
+		if (!wheel?.outRate || wheel.lastCommit !== lastFrame) return target;
+		// Project only the crop. Bound the lead to one doubling of view width.
+		const lead = Math.min(Math.LN2, wheel.outRate * lastMaskMs);
+		const factor = Math.max(ZOOM_DEFINITION_START / target.camera.z, Math.exp(-lead));
+		const ahead = zoomTarget(target, factor, wheel.anchor.x, wheel.anchor.y);
+		return viewForCamera(ahead, target.width, target.height, maxZoom);
 	}
 
 	/**
@@ -1196,7 +1289,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	 * drags, and coalesces in-flight destination requests. Flights prefetch
 	 * their destination and suppress intermediate refills until landing.
 	 */
-	function scheduleRefinement(): void {
+	function scheduleRefinement(target: MapView = view): void {
 		if (destroyed || !ready || !renderer) return;
 		if (camera.z <= ZOOM_DEFINITION_START) {
 			clearRefineTimer();
@@ -1207,24 +1300,56 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			clearRefineTimer();
 			return;
 		}
-		const size = canvasSize();
-		if (!size.width || !size.height) return;
-		const bigView = viewRectBig(view);
-		const covered = zoomCovered(bigView);
-		if (covered && !forceRefill) {
+		const bigView = viewRectBig(target);
+		// Fetch terrain at the exact landing or for a useful zoom-in mask.
+		// Expanding intermediate crops can be obsolete before tiles arrive.
+		if (
+			terrainState === 'idle' &&
+			acceptedFieldJob &&
+			acceptedFieldJob.current === pendingRequestId &&
+			!forceRefill &&
+			rectContains(acceptedFieldJob.view, bigView) &&
+			(wheel?.settleTimer == null
+				? sameZoom(acceptedFieldJob.z, camera.z)
+				: !wheel.outRate && camera.z >= acceptedFieldJob.z && camera.z < acceptedFieldJob.z * 2)
+		) {
+			requestTerrain(acceptedFieldJob);
+		}
+		// During a gesture, reuse full coverage until the next doubling in
+		// scale. The independent quiet timer always checks the exact final view.
+		const wheelCovered =
+			wheel?.settleTimer != null &&
+			currentField.source === 'worker' &&
+			camera.z < currentField.cameraZ * 2 &&
+			rectContains(currentField.rectCpu, bigView);
+		if (!forceRefill && (wheelCovered || zoomCovered(bigView))) {
+			if (wheel?.settleTimer == null && !pendingRequestRect && terrainState !== 'pending') {
+				wheel = null;
+			}
 			clearRefineTimer();
 			return;
 		}
-		const buffer = bufferSize(size.width, size.height);
-		const fieldRect = paddedFieldRect(bigView, 0.055);
+		// Invalidating a request does not interrupt synchronous rasterization.
+		// The live camera is the single replaceable target until the mask replies.
+		if (refineTimer !== null || (wheel && refineDue && activeMaskId)) return;
+		const buffer = bufferSize(target.width, target.height);
+		const refill = wheelRefillView(target);
+		const fieldRect = paddedFieldRect(viewRectBig(refill), 0.055);
 		const dims = fieldTargetSize(buffer.width, buffer.height);
-		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${camera.z.toFixed(4)}`;
-		if (!forceRefill && key === pendingRequestKey) return;
-		if (refineTimer !== null) return;
-		refineTimer = window.setTimeout(() => {
-			refineTimer = null;
-			requestRefineNow();
-		}, REFINE_DELAY_MS);
+		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${refill.camera.z.toFixed(4)}`;
+		if (
+			(!forceRefill && key === pendingRequestKey) ||
+			(failedMask?.key === key && failedMask.epoch === cameraEpoch)
+		) {
+			refineDue = false;
+			return;
+		}
+		if (refineDue) {
+			refineDue = false;
+			issueFieldRequest(fieldRect, refill.camera.z, dims, key, null);
+		} else {
+			refineTimer = window.setTimeout(markRefinementDue, REFINE_DELAY_MS);
+		}
 	}
 
 	function paint(now: number): void {
@@ -1236,7 +1361,19 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		let resolveForDebug = 1;
 		lastFrame = now;
 
-		if (flight) {
+		const wheelTarget = wheel?.pending;
+		if (wheel && wheelTarget) {
+			const elapsed = wheel.lastCommit === null ? 0 : now - wheel.lastCommit;
+			wheel.outRate =
+				elapsed > 0 && elapsed < REFINE_DELAY_MS && wheelTarget.z < camera.z
+					? Math.log(camera.z / wheelTarget.z) / elapsed
+					: 0;
+			wheel.lastCommit = now;
+			camera = wheelTarget;
+			wheel.pending = null;
+			cameraEpoch++;
+			dirtyScene = true;
+		} else if (flight) {
 			const k = reduced ? 1 : clamp((now - flight.at) / flight.ms, 0, 1);
 			const f = ease(k);
 			const a = flight.a;
@@ -1253,6 +1390,12 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		}
 
 		view = viewForCamera(camera, size.width, size.height, maxZoom);
+		if (wheel && wheelTarget) {
+			const deferredHover = wheel.hover;
+			wheel.hover = null;
+			scheduleWheelSettle(wheel);
+			if (deferredHover) updateHoverAt(deferredHover.x, deferredHover.y);
+		}
 
 		const buffer = bufferSize(size.width, size.height);
 		if (canvas.width !== buffer.width || canvas.height !== buffer.height) {
@@ -1567,6 +1710,19 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		requestFrame();
 	}
 
+	function updateHoverAt(clientX: number, clientY: number): void {
+		const { hit } = pickClientInternal(clientX, clientY);
+		canvas.style.cursor = hit ? 'pointer' : camera.z > 1 ? 'grab' : 'default';
+		setHoverInternal(hit);
+		emitHover(hit);
+	}
+
+	function clearHover(): void {
+		if (wheel) wheel.hover = null;
+		setHoverInternal(null);
+		emitHover(null);
+	}
+
 	function makeAnchor(): void {
 		const values = [...touches.values()];
 		const a = values[0];
@@ -1594,6 +1750,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function onPointerDown(event: PointerEvent): void {
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		// Cancel queued input without changing the displayed field under a
+		// click. Keep a committed wheel view until its refill or an actual drag.
+		if (wheel) {
+			wheel.pending = null;
+			wheel.hover = null;
+			if (wheel.lastCommit === null) clearWheel();
+		}
 		armPrefetch();
 		clearIdlePrefetchTimer();
 		clearPendingFocusPrefetch();
@@ -1613,10 +1776,11 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function onPointerMove(event: PointerEvent): void {
 		if (!touches.has(event.pointerId)) {
 			if (event.pointerType === 'touch' || flight) return;
-			const { hit } = pickClientInternal(event.clientX, event.clientY);
-			canvas.style.cursor = hit ? 'pointer' : camera.z > 1 ? 'grab' : 'default';
-			setHoverInternal(hit);
-			emitHover(hit);
+			if (wheel?.pending) {
+				wheel.hover = { x: event.clientX, y: event.clientY };
+				return;
+			}
+			updateHoverAt(event.clientX, event.clientY);
 			return;
 		}
 		touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1627,6 +1791,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const b = values[1];
 		if (!a) return;
 		if (!drag && Math.hypot(a.x - start.x, a.y - start.y) < 5) return;
+		if (!drag) clearWheel();
 		drag = true;
 		clearIdlePrefetchTimer();
 		cameraEpoch++;
@@ -1690,21 +1855,58 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		releasePointer(event, true);
 	}
 
+	function zoomTarget(base: MapView, factor: number, clientX?: number, clientY?: number): Camera {
+		const rect = canvas.getBoundingClientRect();
+		const x = clientX ?? rect.left + rect.width / 2;
+		const y = clientY ?? rect.top + rect.height / 2;
+		const localX = ((x - rect.left) / Math.max(1, rect.width)) * base.width;
+		const localY = ((y - rect.top) / Math.max(1, rect.height)) * base.height;
+		return cameraForZoomAt(base, localX, localY, factor, false);
+	}
+
 	function onWheel(event: WheelEvent): void {
+		const { deltaMode, deltaY } = event;
+		if (!Number.isFinite(deltaY) || deltaY === 0) return;
 		event.preventDefault();
+		if (touches.size) return;
+		const size = canvasSize();
+		// A page is one map viewport in CSS pixels, independent of buffer DPR.
+		let multiplier = 0.0028;
+		if (deltaMode === WheelEvent.DOM_DELTA_PAGE) multiplier *= size.height;
+		else if (deltaMode === WheelEvent.DOM_DELTA_LINE) multiplier = 0.065;
+		else if (event.ctrlKey) multiplier = 0.014;
+		const factor = Math.exp(-clamp(deltaY * multiplier, -0.85, 0.85));
+		// Composing per event adds log deltas at a fixed anchor and preserves
+		// event order when the cursor moves or the zoom reverses at a limit.
+		const base = viewForCamera(wheel?.pending ?? camera, size.width, size.height, maxZoom);
+		const target = zoomTarget(base, factor, event.clientX, event.clientY);
+		if (target.z === base.camera.z) return;
+
+		const anchor = { x: event.clientX, y: event.clientY };
+		if (!wheel) {
+			flight = null;
+			prefetch = null;
+			clearPendingFocusPrefetch();
+			clearRefineTimer();
+			wheel = {
+				pending: null,
+				settleTimer: null,
+				hover: null,
+				anchor,
+				lastCommit: null,
+				outRate: 0,
+			};
+		} else wheel.anchor = anchor;
+		wheel.pending = target;
 		armPrefetch();
 		clearIdlePrefetchTimer();
-		if (!selected) {
-			setHoverInternal(null);
-			emitHover(null);
-		}
-		const multiplier = event.deltaMode === 1 ? 0.065 : event.ctrlKey ? 0.014 : 0.0028;
-		const factor = Math.exp(-clamp(event.deltaY * multiplier, -0.85, 0.85));
-		api.zoomBy(factor, { clientX: event.clientX, clientY: event.clientY, ms: 250 });
+		if (!selected) clearHover();
+		requestFrame();
 	}
 
 	function onResize(): void {
 		if (!ready || destroyed) return;
+		clearWheel();
 		clearIdlePrefetchTimer();
 		clearPendingFocusPrefetch();
 		const size = canvasSize();
@@ -1729,15 +1931,11 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	}
 
 	function onPointerLeave(): void {
-		if (!drag) {
-			setHoverInternal(null);
-			emitHover(null);
-		}
+		if (!drag) clearHover();
 	}
 
 	function onWindowBlur(): void {
-		setHoverInternal(null);
-		emitHover(null);
+		clearHover();
 	}
 
 	function onVisibility(): void {
@@ -1748,8 +1946,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			pipeline?.cancelPrefetch();
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
-			setHoverInternal(null);
-			emitHover(null);
+			clearHover();
 		} else {
 			requestFrame();
 		}
@@ -1847,10 +2044,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		setHover(hit) {
 			setHoverInternal(hit);
 		},
-		clearHover() {
-			setHoverInternal(null);
-			emitHover(null);
-		},
+		clearHover,
 		focusBounds(bbox, focusOptions = {}) {
 			const size = canvasSize();
 			const inset = focusOptions.inset ?? DEFAULT_FOCUS_INSET;
@@ -1892,12 +2086,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		},
 		zoomBy(factor, zoomOptions = {}) {
 			refreshView();
-			const rect = canvas.getBoundingClientRect();
-			const clientX = zoomOptions.clientX ?? rect.left + rect.width / 2;
-			const clientY = zoomOptions.clientY ?? rect.top + rect.height / 2;
-			const localX = ((clientX - rect.left) / Math.max(1, rect.width)) * view.width;
-			const localY = ((clientY - rect.top) / Math.max(1, rect.height)) * view.height;
-			const target = cameraForZoomAt(view, localX, localY, factor, false, maxZoom);
+			const target = zoomTarget(view, factor, zoomOptions.clientX, zoomOptions.clientY);
 			flightTo(target, zoomOptions.ms ?? 250);
 		},
 		panByViewport(dx, dy, ms = 200) {
@@ -1972,6 +2161,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			if (destroyed) return;
 			destroyed = true;
 			ready = false;
+			clearWheel();
 			clearIdlePrefetchTimer();
 			clearPendingFocusPrefetch();
 			lastIdlePrefetchKey = '';

@@ -2,6 +2,18 @@
   "version": 1,
   "notes": [
     {
+      "id": "a289b25c-486e-4694-8796-7248de80f14f",
+      "body": "# Backlog: Profile GPU overdraw during wheel zoom\n\nLow priority, deferred from the scroll zoom review (issue 6). At 1600 × 960, DPR 1 in Chrome on Apple M1 Pro Metal, start at {x:715.0454, y:637.809, z:24} and wheel +40 CSS px at canvas center. The relief pass drew 100% of the viewport plus an 88.3% local overlay. Tide drew 100% plus a 98.6% worker overlay. This measures pixel area, not GPU time.\n\nProfile GPU time and frame intervals at DPR 1 and 2 first. If the cost matters, test scissoring the coarse layers to the uncovered strips in src/lib/engine/renderer.ts, using the existing drawTideLayer partitioning as a reference. Preserve full-resolution terrain, seamless crop edges, selection, picking and fades. Compare against the existing two-layer output during pan, zoom and reversals.",
+      "createdAt": 1797846677220,
+      "updatedAt": 1797846677220,
+      "source": "agent",
+      "pinned": false,
+      "origin": {
+        "sessionId": "ses_d682b4b63ffev9UwPOOr0EnvC2"
+      },
+      "planId": "shared:1797777152166-make-scroll-zoom-follow-the-gesture.md"
+    },
+    {
       "id": "5f33d5b1-baf8-45b5-abf6-f0c32a20bc10",
       "body": "# Common modern map style\n\n**1. Light / minimal (\"Positron\" style)** Off-white or light-grey base, hairline roads, muted labels, a soft blue tint for water. Clean, editorial, and neutral. This is the default for data dashboards and analytics tools because colored markers and region fills read clearly against it.\n\n**2. Dark / night mode** Deep navy or charcoal base with low-contrast streets and bright accent markers that appear to glow. Feels premium and \"control-room,\" and it makes both your POI pins and your chat panel pop. Very on-trend for modern dashboards.\n\n**3. Flat / monochrome tint-on-tint** One base hue with regions shown as tonal variations of it, no realistic textures. Elegant and highly brandable; keeps the focus entirely on whichever region is active.\n\n**4. Outline / boundary-only (line art)** Just the region outlines on a plain field, with little or no fill. Lightweight and graphic, and it emphasizes shape and selection. For an archipelago like Indonesia, the island silhouettes become the visual hero, and hover/selected states are the whole interaction.\n\n**5. Choropleth / data-driven fill** Regions tinted by a value scale — e.g., number of POIs, popularity, or rating — with a legend. Native to dashboards and gives each region meaning before you even click.\n\n**6. Street / full reference (\"Voyager\"-like)** Colorful, detailed roads, buildings, and labels — the familiar Google-Maps feel. Great for orientation, but it's visually busy and can compete with your markers and chat panel.\n\n**7. Satellite / imagery (hybrid)** Real aerial imagery, sometimes with a label overlay. Immersive and impressive, but heavy, noisy, and often clashes with overlay UI — the green/ocean palette fights your accent colors.\n\n**8. Terrain / topographic** Elevation shading and contour lines in natural greens and browns. Excellent if your POIs skew outdoor/nature; otherwise it adds clutter.\n\n**9. 3D / extruded (isometric)** Raised land or buildings in perspective. High \"wow\" factor, but precise region picking and pin placement get harder, and it's heavy to render.",
       "createdAt": 1797796364125,

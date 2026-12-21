@@ -32,6 +32,16 @@ The 30-event run was still at **1.00033× when the last event arrived**. It kept
 - Preserve the non-passive canvas listener and `preventDefault()` for handled map gestures. Initially keep pixel `0.0028`, line `0.065`, Ctrl+pixel `0.014`; explicitly handle page-mode units. Fine delta streams should track directly. If coarse wheel notches need smoothing, consume a retained target with short time-based easing, never restart a flight. Honor reduced motion.
 - **Schedule refinement separately.** `flightTo(ms:0)` clears the refine timer, so the replay is not a complete long-gesture solution. Keep current valid coverage visible. Allow one mask computation in progress plus one replaceable latest target, refill during sustained movement when coverage requires it, then ensure the final view is requested after the existing ~110 ms quiet interval. Do not enqueue every intermediate position or cancel terrain retries for a no-op. See [coastal tide handoff](coastal-tide-zoom.md) for mask continuity.
 
+## Steps
+
+- [x] Reproduce the timed bursts at Fit and trace wheel handling, camera flights, frame scheduling, mask replies and terrain retries. Standalone Chromium at 1600 × 960, DPR 1: 30 × −8 px reached 1.02321× with zero mask requests; 1 × −240 px reached 1.95815×.
+- [x] Compose each wheel delta and canvas-local anchor into a pending camera. Commit it once at the start of `paint()`, preserving the per-event cap, existing sensitivities and zoom limits. Convert page units using the canvas height in CSS pixels. All four Fit bursts reached 1.95815× on the first frame after the last event.
+- [x] Handle flight interruption, hover, selection, no-ops and competing gestures or camera commands. Clear queued input on resize, reset and teardown.
+- [x] Keep valid coverage visible, bound wheel refinement to one running mask and the latest view, and request final detail after 110 ms of quiet. Preserve focus prefetch, stale-reply checks and terrain retries. In Chrome, 12 × −20 px from 4× reached 7.83260× with one new mask, local terrain and less than 1 CSS px of drift.
+- [x] Add regression tests for timing, anchors, limits, interruptions, sustained input and delayed masks. Check selection, buttons, keyboard, reduced motion and two-pointer pinch separately.
+- [x] Update affected engine and testing guidance. Static checks, documentation checks, the production build and all 49 Playwright tests passed. Verified Fit and zoom on `/explore` in Chrome at 1600 × 960, DPR 1, with live terrain and no console errors.
+- [ ] Verify a physical notched mouse, two-finger trackpad scroll and pinch in a standalone browser. Automated Chrome input confirmed Ctrl+wheel delivery on the canvas; hardware feel remains unverified.
+
 ## Acceptance checks
 
 - Equal total deltas at 8/16/75 ms spacing finish within 1% of the same target. Start moving on the next available frame. No 250 ms tail on fine scroll. Repeat in reverse and with mixed directions. The off-center anchor drifts less than 1 CSS px unless constrained by map bounds.

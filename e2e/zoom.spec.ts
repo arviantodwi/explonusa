@@ -4,7 +4,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import type { MapEngine } from '../src/lib/engine';
 import { paddedFieldRect, viewRectBig } from '../src/lib/engine/big-world';
-import { cameraForPoint, limitCamera, viewForCamera, type Rect } from '../src/lib/engine/camera';
+import {
+	cameraForPoint,
+	cameraForZoomAt,
+	limitCamera,
+	viewForCamera,
+	type Rect,
+} from '../src/lib/engine/camera';
 import {
 	decodeTerrariumTile,
 	decodeTilePixels,
@@ -2134,6 +2140,533 @@ test.describe('Persistent Terrarium tile cache', () => {
 		expect(tabRequests.length).toBeGreaterThan(0);
 		expect(tabErrors).toEqual([]);
 		await tab.close();
+	});
+});
+
+test.describe('Wheel zoom', () => {
+	test.use({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 1 });
+
+	// Hold the real second mask until the next wheel frame. Controlling the
+	// reply order keeps these races reproducible even on software WebGL.
+	async function holdSecondMask(page: Page) {
+		await page.addInitScript(() => {
+			window.Worker = class extends Worker {
+				constructor(...args: ConstructorParameters<typeof Worker>) {
+					super(...args);
+					const hold = (event: MessageEvent) => {
+						if (event.data.type !== 'masks' || event.data.current !== 2) return;
+						this.removeEventListener('message', hold);
+						event.stopImmediatePropagation();
+						window.addEventListener(
+							'release-mask',
+							() => this.dispatchEvent(new MessageEvent('message', { data: event.data })),
+							{ once: true },
+						);
+						document.documentElement.dataset.heldMask = String(event.data.z);
+					};
+					this.addEventListener('message', hold);
+				}
+			};
+		});
+	}
+
+	test('pressing a retained zoom-out field picks the same regency as hover', async ({ page }) => {
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQ4Camera(page, { x: 715.0454, y: 637.809, z: 24 });
+		await waitForAttrs(page, (v) => v['data-terrain-source'] === 'local');
+		const picks = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map')!;
+			canvas.dispatchEvent(
+				new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY: Math.LN2 / 0.0028 }),
+			);
+			await new Promise(requestAnimationFrame);
+			const pointer = (type: string) =>
+				canvas.dispatchEvent(
+					new PointerEvent(type, {
+						pointerType: 'mouse',
+						pointerId: 1,
+						clientX: 554,
+						clientY: 270,
+					}),
+				);
+			pointer('pointermove');
+			const hover = map.pickClient(554, 270);
+			pointer('pointerdown');
+			const pressed = map.pickClient(554, 270);
+			pointer('pointerup');
+			return [hover?.regionId, pressed?.regionId];
+		});
+		expect(picks).toEqual([281, 281]);
+		await expect(page.locator('.region-readout')).toContainText('Buleleng');
+		expect(errors).toEqual([]);
+	});
+
+	test('hover uses the latest pointer position after the wheel camera commits', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await openExplore(page);
+		const id = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map')!;
+			canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 565, clientY: 390, deltaY: -240 }));
+			for (const clientX of [600, 557]) {
+				canvas.dispatchEvent(
+					new PointerEvent('pointermove', { pointerType: 'mouse', clientX, clientY: 390 }),
+				);
+			}
+			await new Promise(requestAnimationFrame);
+			return map.pickClient(557, 390)?.regionId;
+		});
+		expect(id).toBe(317);
+		await expect(page.locator('.region-readout')).toContainText('Sanggau');
+		await page.evaluate(async () => {
+			const canvas = document.querySelector('canvas.map')!;
+			canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 557, clientY: 390, deltaY: -8 }));
+			canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 557, clientY: 390 }));
+			canvas.dispatchEvent(new PointerEvent('pointerleave'));
+			await new Promise(requestAnimationFrame);
+		});
+		await expect(page.locator('.region-readout')).not.toHaveClass(/visible/);
+		expect(errors).toEqual([]);
+	});
+
+	test('sustained zoom-out widens only the moving crop and settles at exact resolution', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.clock.install();
+		await holdSecondMask(page);
+		await openExplore(page);
+		await setQ4Camera(page, { x: 625, y: 373, z: 64 });
+		await waitForAttrs(page, (v) => v['data-terrain-source'] === 'local');
+		// Advance one input per frame even when software WebGL takes more than
+		// the whole quiet interval to draw a frame in real time.
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		await page.evaluate(() => {
+			const canvas = document.querySelector('canvas.map')!;
+			let count = 0;
+			function send() {
+				const deltaY = count === 0 ? 50 : 8;
+				canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY }));
+				if (++count < 8) requestAnimationFrame(send);
+			}
+			send();
+		});
+		await page.clock.runFor(8 * 16);
+		const expected = 64 * Math.exp(-(50 + 7 * 8) * 0.0028);
+		await expect(page.locator('html')).toHaveAttribute('data-held-mask', /.+/);
+		const projected = Number(await page.locator('html').getAttribute('data-held-mask'));
+		expect(projected).toBeLessThan(expected);
+		expect(projected).toBeGreaterThanOrEqual(expected / 2 - 1e-6);
+		await page.clock.runFor(150);
+		await page.evaluate(() => window.dispatchEvent(new Event('release-mask')));
+		await page.clock.resume();
+		const final = await waitForAttrs(
+			page,
+			(v) =>
+				v['data-field-z'] === expected.toFixed(4) &&
+				v['data-terrain-source'] === 'local' &&
+				v['data-detail-accepted'] === '2',
+		);
+		expect(final['data-camera']).toBe(`625.0000,373.0000,${expected.toFixed(4)}`);
+		expect(final['data-field-requested']).toBe('3');
+		expect(final['data-field-accepted']).toBe('2');
+		expect(errors).toEqual([]);
+	});
+
+	for (const reverse of [false, true]) {
+		const scenario = reverse
+			? 'reversal rejects a late coarse mask without reloading the sharp field'
+			: 'expanding viewport accepts useful partial masks without speculative tiles';
+		test(scenario, async ({ page }) => {
+			const errors = collectErrors(page);
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await holdSecondMask(page);
+			await openExplore(page);
+			await setQ4Camera(page, { x: 715.0454, y: 637.809, z: 24 });
+			await waitForAttrs(page, (v) => v['data-terrain-source'] === 'local');
+			const tiles: string[] = [];
+			page.on('request', (request) => {
+				if (request.url().includes('/terrarium/')) tiles.push(request.url());
+			});
+			await page.evaluate(() => {
+				document
+					.querySelector('canvas.map')!
+					.dispatchEvent(
+						new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY: Math.LN2 / 0.0028 }),
+					);
+			});
+			await expect(page.locator('html')).toHaveAttribute('data-held-mask', '12');
+			const during = await page.evaluate(async (reverse) => {
+				const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+				const deltaY = (reverse ? -Math.LN2 : Math.LN2) / 0.0028;
+				document
+					.querySelector('canvas.map')!
+					.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY }));
+				await new Promise(requestAnimationFrame);
+				window.dispatchEvent(new Event('release-mask'));
+				await new Promise(requestAnimationFrame);
+				const v = map.getView();
+				return { z: v.camera.z, field: v.fieldZ, accepted: v.fieldAccepted, terrain: v.terrainZ };
+			}, reverse);
+			expect(during).toEqual(
+				reverse
+					? { z: 24, field: 24, accepted: 1, terrain: 9 }
+					: { z: 6, field: 12, accepted: 2, terrain: 9 },
+			);
+			if (reverse) {
+				// Let the 110 ms quiet timer fire and check that it did not refill.
+				await page.waitForTimeout(350);
+				const settled = await attrs(page);
+				expect(settled['data-field-requested']).toBe('2');
+				expect(settled['data-field-accepted']).toBe('1');
+			} else {
+				const settled = await waitForAttrs(page, (v) => v['data-field-z'] === '6.0000');
+				expect(settled['data-field-requested']).toBe('3');
+				expect(settled['data-field-accepted']).toBe('3');
+			}
+			expect(tiles).toEqual([]);
+			expect(errors).toEqual([]);
+		});
+	}
+
+	test('a failed wheel mask can be requested again after Fit without a retry loop', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await page.addInitScript(() => {
+			window.Worker = class extends Worker {
+				constructor(...args: ConstructorParameters<typeof Worker>) {
+					super(...args);
+					this.addEventListener('message', (event) => {
+						if (event.data.type === 'masks' && event.data.current === 1) {
+							event.data.type = 'error';
+							event.data.message = 'one failed mask';
+						}
+					});
+				}
+			};
+		});
+		await openExplore(page);
+		const scroll = () =>
+			page.evaluate(() => {
+				document
+					.querySelector('canvas.map')!
+					.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY: -240 }));
+			});
+		await scroll();
+		await waitForAttrs(page, (v) => v['data-worker-error'] === 'one failed mask');
+		await page.waitForTimeout(350);
+		expect((await attrs(page))['data-field-requested']).toBe('1');
+		await page.evaluate(async () => {
+			(window as unknown as { __explonusaMap: MapEngine }).__explonusaMap.flyHome(0);
+			await new Promise(requestAnimationFrame);
+		});
+		await scroll();
+		const recovered = await waitForAttrs(page, (v) => v['data-field-source'] === 'worker');
+		expect(recovered['data-field-requested']).toBe('2');
+		expect(recovered['data-field-accepted']).toBe('1');
+		expect(recovered['data-worker-error']).toBe('');
+		expect(errors).toEqual([]);
+	});
+
+	test('equal wheel distances land on the next frame at the same off-centre anchor', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await openExplore(page);
+		const samples = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map')!;
+			const frame = () => new Promise(requestAnimationFrame);
+			const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+			const results = [];
+			for (const [count, gap] of [
+				[1, 0],
+				[3, 75],
+				[12, 16],
+				[30, 8],
+			]) {
+				map.flyHome(0);
+				await frame();
+				for (const direction of [-1, 1]) {
+					for (let i = 0; i < count; i++) {
+						if (i) await pause(gap);
+						canvas.dispatchEvent(
+							new WheelEvent('wheel', {
+								clientX: 650,
+								clientY: 440,
+								deltaY: (direction * 240) / count,
+							}),
+						);
+					}
+					await frame();
+					const { x, y } = map.project(650, 440);
+					const first = map.getView().camera.z;
+					await pause(300);
+					results.push({
+						count,
+						direction,
+						first,
+						settled: map.getView().camera.z,
+						drift: Math.hypot(x - 650, y - 440),
+					});
+				}
+			}
+			return results;
+		});
+		for (const sample of samples) {
+			const expected = sample.direction < 0 ? Math.exp(240 * 0.0028) : 1;
+			expect(sample.first, JSON.stringify(sample)).toBeCloseTo(expected, 8);
+			expect(sample.settled).toBe(sample.first);
+			expect(sample.drift).toBeLessThan(1);
+		}
+		expect(errors).toEqual([]);
+	});
+
+	test('one frame preserves moving anchors, units, per-event caps and limit reversals', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await openExplore(page);
+		// Delta, mode, Ctrl, canvas-local x/y and expected signed log zoom.
+		const events = [
+			[120, 0, false, 800, 480, -0.336],
+			[-1200, 0, false, 650, 440, 0.85],
+			[-1200, 0, false, 700, 300, 0.85],
+			[2, 1, false, 850, 520, -0.13],
+			[-0.125, 2, false, 520, 620, 0.336],
+			[-8, 0, true, 980, 400, 0.112],
+		] as const;
+		const result = await page.evaluate(async (inputs) => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map') as HTMLCanvasElement;
+			canvas.style.transform = 'translate(24px, 12px) scale(0.5)';
+			const rect = canvas.getBoundingClientRect();
+			const send = (deltaY: number, deltaMode = 0, ctrlKey = false, x = 800, y = 480) =>
+				canvas.dispatchEvent(
+					new WheelEvent('wheel', {
+						clientX: rect.left + x / 2,
+						clientY: rect.top + y / 2,
+						deltaY,
+						deltaMode,
+						ctrlKey,
+						cancelable: true,
+						bubbles: true,
+					}),
+				);
+			const ignored = send(0);
+			const outside = document.body.dispatchEvent(
+				new WheelEvent('wheel', { deltaY: 5, ctrlKey: true, cancelable: true, bubbles: true }),
+			);
+			const handled = inputs.map(([dy, mode, ctrl, x, y]) => !send(dy, mode, ctrl, x, y));
+			const before = map.getView().camera.z;
+			await new Promise(requestAnimationFrame);
+			const composed = map.getView().camera;
+			map.flyToCamera({ x: 800, y: 480, z: 150 }, 0);
+			send(-120);
+			send(-120);
+			send(8);
+			await new Promise(requestAnimationFrame);
+			return { ignored, outside, handled, before, composed, reversed: map.getView().camera.z };
+		}, events);
+		expect(result.ignored && result.outside && result.handled.every(Boolean)).toBe(true);
+		expect(result.before).toBe(1);
+		let expected = { x: 800, y: 480, z: 1 };
+		for (const [, , , x, y, logZoom] of events) {
+			expected = cameraForZoomAt(
+				viewForCamera(expected, 1600, 960),
+				x,
+				y,
+				Math.exp(logZoom),
+				false,
+			);
+		}
+		expect(result.composed.x).toBeCloseTo(expected.x, 8);
+		expect(result.composed.y).toBeCloseTo(expected.y, 8);
+		expect(result.composed.z).toBeCloseTo(expected.z, 8);
+		expect(result.reversed).toBeCloseTo(160 * Math.exp(-8 * 0.0028), 8);
+		expect(errors).toEqual([]);
+	});
+
+	test('wheel interrupts focus, while competing commands and pinch discard queued input', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await page.mouse.click(600, 390);
+		await expect(page.locator('.region-readout')).toContainText('Sintang');
+		const interrupted = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map')!;
+			const frame = () => new Promise(requestAnimationFrame);
+			const scroll = () =>
+				canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -20, clientX: 650, clientY: 440 }));
+			map.focusPoint(700, 460, 24, { ms: 800 });
+			await frame();
+			const before = map.getView().camera.z;
+			scroll();
+			await frame();
+			const first = map.getView().camera.z;
+			await new Promise((resolve) => setTimeout(resolve, 900));
+			const settled = map.getView().camera.z;
+			scroll();
+			map.focusPoint(700, 460, 4, { ms: 0 });
+			await frame();
+			const focus = map.getView().camera.z;
+			scroll();
+			window.dispatchEvent(new Event('resize'));
+			await frame();
+			return { before, first, settled, focus, resize: map.getView().camera.z };
+		});
+		expect(interrupted.first).toBeCloseTo(interrupted.before * Math.exp(0.056), 8);
+		expect(interrupted.settled).toBe(interrupted.first);
+		expect(interrupted.focus).toBe(4);
+		expect(interrupted.resize).toBe(4);
+		await expect(page.locator('.region-readout')).toHaveClass(/visible/);
+		await expect(page.locator('.region-readout')).toContainText('Sintang');
+		const pinch = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const canvas = document.querySelector('canvas.map')!;
+			const scroll = () => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -50 }));
+			const touch = (type: string, pointerId: number, clientX: number) =>
+				canvas.dispatchEvent(
+					new PointerEvent(type, {
+						pointerId,
+						pointerType: 'touch',
+						clientX,
+						clientY: 480,
+					}),
+				);
+			scroll();
+			map.reset(0);
+			await new Promise(requestAnimationFrame);
+			const reset = map.getView().camera.z;
+			scroll();
+			touch('pointerdown', 10, 700);
+			touch('pointerdown', 11, 900);
+			touch('pointermove', 10, 600);
+			touch('pointermove', 11, 1000);
+			touch('pointerup', 10, 600);
+			touch('pointerup', 11, 1000);
+			await new Promise(requestAnimationFrame);
+			return { reset, camera: map.getView().camera };
+		});
+		expect(pinch).toEqual({ reset: 1, camera: { x: 800, y: 480, z: 2 } });
+		await page.keyboard.press('=');
+		await expect(page.locator('main.explore')).toHaveAttribute('data-camera', /,3\.6000$/);
+		await page.keyboard.press('-');
+		await expect(page.locator('main.explore')).toHaveAttribute('data-camera', /,2\.0000$/);
+		expect(errors).toEqual([]);
+	});
+
+	test('sustained wheel input queues only the latest view behind a slow mask', async ({ page }) => {
+		const errors = collectErrors(page);
+		const gate = Promise.withResolvers<void>();
+		await page.route(/\/masks\.worker\.ts\?worker_file&type=module/, async (route) => {
+			await gate.promise;
+			await route.continue();
+		});
+		await openExplore(page);
+		const moving = await page.evaluate(async () => {
+			const canvas = document.querySelector('canvas.map')!;
+			const node = document.querySelector('main.explore') as HTMLElement;
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			let halfway = '';
+			for (let i = 0; i < 60; i++) {
+				canvas.dispatchEvent(
+					new WheelEvent('wheel', {
+						clientX: 650,
+						clientY: 440,
+						deltaY: i % 5 === 4 ? 10 : -20,
+					}),
+				);
+				await new Promise((resolve) => setTimeout(resolve, 36));
+				if (i === 29) halfway = node.dataset.fieldRequested!;
+			}
+			await new Promise(requestAnimationFrame);
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			return { halfway, requested: node.dataset.fieldRequested, z: map.getView().camera.z };
+		});
+		gate.resolve();
+		expect(moving.halfway).toBe('1');
+		expect(moving.requested).toBe('1');
+		expect(moving.z).toBeCloseTo(Math.exp(12 * 70 * 0.0028), 8);
+		const settled = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-z'] === moving.z.toFixed(4) &&
+				data['data-terrain-source'] === 'local' &&
+				data['data-prior-active'] === 'false',
+		);
+		expect(settled['data-field-requested']).toBe('2');
+		expect(settled['data-field-accepted']).toBe('1');
+		expect(settled['data-worker-error']).toBe('');
+		expect(errors).toEqual([]);
+	});
+
+	test('a browser wheel from 4x keeps the anchor and retains detail through a reversal', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await openExplore(page);
+		await setQ4Camera(page, { x: 700, y: 460, z: 4 });
+		const main = page.locator('main.explore');
+		await expect(main).toHaveAttribute('data-field-z', '4.0000', { timeout: 30_000 });
+		await page.mouse.move(650, 440);
+		await page.mouse.wheel(0, -240);
+		const target = 4 * Math.exp(240 * 0.0028);
+		const zoomed = await waitForAttrs(
+			page,
+			(data) =>
+				data['data-field-z'] === target.toFixed(4) && data['data-terrain-source'] === 'local',
+		);
+		expect(zoomed['data-field-requested']).toBe('2');
+		const reversal = await page.evaluate(async () => {
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			const { x, y } = map.project(662.5, 450);
+			document
+				.querySelector('canvas.map')!
+				.dispatchEvent(new WheelEvent('wheel', { clientX: 650, clientY: 440, deltaY: 240 }));
+			await new Promise(requestAnimationFrame);
+			const view = map.getView();
+			return { drift: Math.hypot(x - 650, y - 440), view };
+		});
+		expect(reversal.drift).toBeLessThan(1);
+		expect(reversal.view.camera.z).toBeCloseTo(4, 8);
+		expect(reversal.view.fieldZ).toBeCloseTo(target, 8);
+		expect(reversal.view.terrainSource).toBe('local');
+		await expect(main).toHaveAttribute('data-field-z', '4.0000', { timeout: 30_000 });
+		await expect(main).toHaveAttribute('data-terrain-source', 'mid');
+		expect(errors).toEqual([]);
+	});
+
+	test('horizontal and clamped wheel input leave a terrain retry at 160x intact', async ({
+		page,
+	}) => {
+		const errors = collectErrors(page);
+		await stubFirstTileFailures(page, 2);
+		await openExplore(page, { terrains: 'none' });
+		await setQ4Camera(page, { x: 625, y: 373, z: 160 });
+		await page.waitForFunction(() =>
+			document.querySelector('main.explore')?.getAttribute('data-terrain-error'),
+		);
+		await page.evaluate(() => {
+			const canvas = document.querySelector('canvas.map')!;
+			canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: 30 }));
+			canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -80 }));
+		});
+		const recovered = await waitForAttrs(page, (data) => data['data-terrain-source'] === 'local');
+		expect(recovered['data-camera']).toBe('625.0000,373.0000,160.0000');
+		expect(recovered['data-field-requested']).toBe('1');
+		expect(recovered['data-detail-accepted']).toBe('1');
+		expect(recovered['data-terrain-error']).toBe('');
+		expect(errors).toEqual([]);
 	});
 });
 

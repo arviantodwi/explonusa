@@ -6,12 +6,13 @@ import type { Rect } from './camera';
  * the current number so a stale worker cannot feed mismatched masks or terrain
  * into the renderer.
  *
+ * Protocol 4 lets a wheel mask defer tile work until the engine requests detail.
  * Protocol 3 adds a lowest-priority `prefetchTiles` request (parent-pyramid and
  * idle neighbor-ring tile warming), `cacheConfig`/`cacheStats` cache controls,
  * `prefetchDone` diagnostics and `cacheStats` replies. Prefetch/cache control
  * messages never change the active masks/detail job id or abort its controller.
  */
-export const ZOOM_WORKER_PROTOCOL = 3;
+export const ZOOM_WORKER_PROTOCOL = 4;
 
 export interface MaskFieldJob {
 	current: number;
@@ -70,7 +71,7 @@ export interface WorkerCacheConfigMessage {
 }
 
 export type MaskWorkerRequest =
-	| ({ type: 'masks'; protocol: number } & MaskFieldJob)
+	| ({ type: 'masks'; protocol: number; deferDetail?: boolean } & MaskFieldJob)
 	| ({ type: 'detail'; protocol: number } & MaskFieldJob)
 	| { type: 'cancel'; protocol: number; current: number }
 	| { type: 'prefetchTiles'; protocol: number; current: number; tiles: PrefetchTile[] }
