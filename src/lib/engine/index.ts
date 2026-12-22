@@ -41,8 +41,9 @@ import {
 	MAX_BUFFER_EDGE,
 	MAX_BUFFER_PIXELS,
 	ReliefRenderer,
+	type ShoreField,
+	type ZoomCoast,
 	type ZoomReliefTerrainLayer,
-	type ZoomTideFieldLayer,
 } from './renderer';
 import { DEFAULT_TILE_STORE_BUDGET_BYTES, clampTileStoreBudgetBytes } from './tile-store';
 import { terrariumNeighborRingTiles, terrariumParentTiles } from './tiles';
@@ -146,18 +147,10 @@ interface AnchorState {
 	pinch?: number;
 }
 
-interface FieldRecord {
-	revision: number;
+interface FieldRecord extends ShoreField {
 	source: 'home' | 'worker';
 	/** BIG CPU top-left rect. */
 	rectCpu: Rect;
-	/** GL bottom-left rect for the shaders. */
-	rectGl: Rect;
-	w: number;
-	h: number;
-	z: number;
-	/** Camera zoom at which this field was requested/accepted. */
-	cameraZ: number;
 }
 
 interface LocalTerrainRecord {
@@ -195,10 +188,10 @@ const HOME_FIELD_RECORD: FieldRecord = {
 	w: 3840,
 	h: 2304,
 	z: 1,
-	cameraZ: 1,
 };
 
 const REFINE_DELAY_MS = 110;
+const COAST_FADE_MS = 180;
 const PARTIAL_ZOOM_EPSILON = 1e-4;
 const IDLE_PREFETCH_DELAY_MS = 2000;
 const FOCUS_PREFETCH_FLUSH_MS = 220;
@@ -208,20 +201,27 @@ function sameZoom(a: number, b: number): boolean {
 	return Math.abs(a - b) <= PARTIAL_ZOOM_EPSILON;
 }
 
-/** Fixed-zoom pans and wheel gestures can reuse any positive valid overlap. */
+/** Any positive overlap, including a field retained across zoom levels. */
 function partialCoverageAllowed(bigView: Rect, rect: Rect): boolean {
 	const overlap = intersectRects(bigView, rect);
 	return overlap[2] > 0 && overlap[3] > 0;
 }
 
-function localTerrainValidRect(record: LocalTerrainRecord): Rect {
-	return insetRect(record.rectCpu, terrainSamplingRadius(record.step));
+function coversCoast(field: FieldRecord | null, big: Rect): boolean {
+	return !!field && rectContains(insetRect(field.rectCpu, 22 / field.z), big, 0);
 }
 
-function pointInRect(rect: Rect, x: number, y: number): boolean {
-	const u = (x - rect[0]) / rect[2];
-	const v = (y - rect[1]) / rect[3];
-	return u >= 0 && u < 1 && v >= 0 && v < 1;
+// Match the valid margin in zoom-coast.ts. Only the choice of index uses
+// these weights: the packed value is always read from one whole texture.
+function coverageAt(field: FieldRecord | null, x: number, y: number): number {
+	if (!field || field.source === 'home') return 0;
+	const [l, t, w, h] = field.rectCpu;
+	const edge = Math.min(x - l, l + w - x, y - t, t + h - y) * field.z;
+	return ease((edge - 7) / 15);
+}
+
+function localTerrainValidRect(record: LocalTerrainRecord): Rect {
+	return insetRect(record.rectCpu, terrainSamplingRadius(record.step));
 }
 
 export function zoomDefinition(z: number): number {
@@ -299,8 +299,15 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let lastMaskMs = REFINE_DELAY_MS;
 	let failedMask: { key: string; epoch: number } | null = null;
 	let forceRefill = false;
-	let prefetch: { id: number; target: Camera; rect: Rect; zoom: number } | null = null;
+	let prefetch: { id: number; target: Camera } | null = null;
 	let currentField: FieldRecord = HOME_FIELD_RECORD;
+	let retainedField: FieldRecord | null = null;
+	let retiredField: FieldRecord | null = null;
+	// A third, tighter prefetch may arrive while both GPU slots still cover
+	// unique strips. Keep just its latest CPU reply until it can replace one.
+	let deferredUpload: { mask: MaskFieldResult; detail?: () => void } | null = null;
+	let coastArrival = 1;
+	let coastStartedAt: number | null = null;
 	let localTerrain: LocalTerrainRecord | null = null;
 	let midRequested = false;
 	let midReady = false;
@@ -333,7 +340,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let priorState: { at: number; viewGl: Rect; retainedGl?: Rect } | null = null;
 	let lastZoomViewGl: Rect = cpuRectToGL(BIG_HOME_CPU);
 	let fieldAcceptedCount = 0;
-	let fieldArrivalPending = false;
 	let fieldRequestCount = 0;
 	let staleMaskReplies = 0;
 	let detailAcceptedCount = 0;
@@ -362,16 +368,13 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function effectiveField(): FieldRecord {
 		if (camera.z <= ZOOM_DEFINITION_START) return HOME_FIELD_RECORD;
 		const big = viewRectBig(view);
-		if (currentField.source === 'worker') {
-			if (rectContains(currentField.rectCpu, big)) return currentField;
-			if (
-				(wheel?.lastCommit != null || sameZoom(currentField.cameraZ, camera.z)) &&
-				partialCoverageAllowed(big, currentField.rectCpu)
-			) {
-				return currentField;
-			}
+		const kept =
+			retainedField && partialCoverageAllowed(big, retainedField.rectCpu) ? retainedField : null;
+		if (kept && coastArrival < 0.5) return kept;
+		if (currentField.source === 'worker' && partialCoverageAllowed(big, currentField.rectCpu)) {
+			return currentField;
 		}
-		return HOME_FIELD_RECORD;
+		return kept ?? HOME_FIELD_RECORD;
 	}
 
 	function chooseTerrain(bigView: Rect): TerrainChoice {
@@ -469,47 +472,51 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		];
 	}
 
-	function buildTideLayers(field: FieldRecord): ZoomTideFieldLayer[] {
-		if (field.source === 'worker') {
-			const big = viewRectBig(view);
-			if (rectContains(field.rectCpu, big)) {
-				return [
-					{
-						atlasGl: field.rectGl,
-						factor: camera.z / field.z,
-						fieldRevision: field.revision,
-						fieldWidth: field.w,
-						fieldHeight: field.h,
-					},
-				];
+	function buildCoast(big: Rect, now: number): ZoomCoast {
+		const incoming =
+			currentField.source === 'worker' && partialCoverageAllowed(big, currentField.rectCpu)
+				? currentField
+				: null;
+		// Match the end of the shader's 7..22 field-unit feather. A tighter
+		// destination must not displace a fully covering field mid-flight.
+		const full = coversCoast(incoming, big);
+		if (reduced || (!incoming && !flight)) coastArrival = 1;
+		if (coastArrival < 1 && incoming) {
+			if (coastStartedAt === null && (!flight || full || !coversCoast(retainedField, big))) {
+				coastStartedAt = now;
 			}
-			return [
-				{
-					atlasGl: HOME_FIELD_RECORD.rectGl,
-					factor: camera.z / HOME_FIELD_RECORD.z,
-					fieldRevision: 0,
-					fieldWidth: HOME_FIELD_RECORD.w,
-					fieldHeight: HOME_FIELD_RECORD.h,
-				},
-				{
-					atlasGl: field.rectGl,
-					factor: camera.z / field.z,
-					fieldRevision: field.revision,
-					fieldWidth: field.w,
-					fieldHeight: field.h,
-					clipGl: field.rectGl,
-				},
-			];
+			if (coastStartedAt !== null) {
+				const elapsed = now - coastStartedAt;
+				// Each distinct coverage weight requires a fresh relief pass. Limit
+				// those passes on software and high-DPR buffers, not camera or wave time.
+				const interval = renderer?.isSoftware
+					? 66
+					: canvas.width * canvas.height > 4_000_000
+						? 33
+						: 0;
+				const step =
+					interval && elapsed < COAST_FADE_MS ? Math.floor(elapsed / interval) * interval : elapsed;
+				coastArrival = ease(step / COAST_FADE_MS);
+			}
 		}
-		return [
-			{
-				atlasGl: HOME_FIELD_RECORD.rectGl,
-				factor: camera.z / HOME_FIELD_RECORD.z,
-				fieldRevision: 0,
-				fieldWidth: HOME_FIELD_RECORD.w,
-				fieldHeight: HOME_FIELD_RECORD.h,
-			},
-		];
+		if (coastArrival === 1) retiredField = null;
+		if (
+			retainedField &&
+			coastArrival === 1 &&
+			(full || !partialCoverageAllowed(big, retainedField.rectCpu))
+		) {
+			renderer?.retainField(currentField.revision);
+			retainedField = null;
+		}
+		const retained =
+			retainedField && partialCoverageAllowed(big, retainedField.rectCpu) ? retainedField : null;
+		return {
+			home: (full && coastArrival === 1) || coversCoast(retained, big) ? null : HOME_FIELD_RECORD,
+			retained,
+			retired: retiredField,
+			incoming: coastArrival > 0 || retiredField ? incoming : null,
+			arrival: coastArrival,
+		};
 	}
 
 	function terrainLayersKey(layers: ZoomReliefTerrainLayer[]): string {
@@ -517,15 +524,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			.map(
 				(layer) =>
 					`${layer.kind}:${layer.revision}:${layer.step}:${layer.definition.toFixed(7)}:${rectKey(layer.cropGl)}:${layer.clipGl ? rectKey(layer.clipGl) : '-'}`,
-			)
-			.join(';');
-	}
-
-	function tideLayersKey(layers: ZoomTideFieldLayer[]): string {
-		return layers
-			.map(
-				(layer) =>
-					`${rectKey(layer.atlasGl)}:${layer.factor.toFixed(5)}:${layer.fieldRevision}:${layer.fieldWidth}x${layer.fieldHeight}:${layer.clipGl ? rectKey(layer.clipGl) : '-'}`,
 			)
 			.join(';');
 	}
@@ -654,13 +652,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		flight = { a: { ...camera }, b: limited, at: performance.now(), ms };
 		if (ready && renderer && limited.z > ZOOM_DEFINITION_START) {
 			startMidRelief();
-			const buffer = bufferSize(size.width, size.height);
-			if (buffer.width > 0 && buffer.height > 0) {
-				const fieldRect = paddedFieldRect(viewRectBig(targetView), 0.055);
-				const dims = fieldTargetSize(buffer.width, buffer.height);
-				const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${limited.z.toFixed(4)}`;
-				issueFieldRequest(fieldRect, limited.z, dims, key, limited);
-			}
+			refineDue = true;
+			scheduleRefinement(targetView);
 		}
 		requestFrame();
 	}
@@ -766,6 +759,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	}
 
 	function flushPendingFocusPrefetch(): void {
+		// A queued focus mask must precede its parent tiles in the worker.
+		if (activeMaskId && refineDue) return;
 		const tiles = pendingFocusPrefetchTiles;
 		pendingFocusPrefetchTiles = null;
 		clearPendingFocusFlush();
@@ -893,6 +888,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	}
 
 	function releasePendingRequest(): void {
+		deferredUpload = null;
 		pendingRequestKey = '';
 		pendingRequestRect = null;
 		pendingRequestCameraZ = 0;
@@ -929,13 +925,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 					localTerrain.cameraZ < pendingRequestCameraZ)
 			);
 		}
-		// Compare before attachField deletes the previous GPU index and shore.
 		// A reversal may already have returned to a sharper, fully covered view.
 		if (currentField.source === 'worker' && rectContains(currentField.rectCpu, big)) {
 			return (
-				contained &&
-				!sameZoom(currentField.cameraZ, target.z) &&
-				currentField.cameraZ < pendingRequestCameraZ
+				contained && !sameZoom(currentField.z, target.z) && currentField.z < pendingRequestCameraZ
 			);
 		}
 		if (contained) return true;
@@ -956,7 +949,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			return true;
 		}
 		if (currentField.source !== 'worker') return false;
-		if (!sameZoom(currentField.cameraZ, camera.z)) return false;
+		if (!sameZoom(currentField.z, camera.z)) return false;
 		if (!rectContains(currentField.rectCpu, bigView)) return false;
 		if (
 			localTerrain &&
@@ -974,19 +967,85 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		);
 	}
 
+	function failMask(id: number, message: string): void {
+		if (id && id === pendingRequestId) {
+			failedMask = { key: pendingRequestKey, epoch: requestEpoch };
+			releaseLatestPending(id);
+		}
+		workerError = message;
+		requestFrame();
+	}
+
 	function handleMasks(result: MaskFieldResult): void {
-		if (destroyed || !renderer) return;
 		if (result.current === activeMaskId) {
 			activeMaskId = 0;
 			lastMaskMs = performance.now() - maskStartedAt;
 		}
+		if (destroyed || !renderer) return;
 		if (!replyAccepted(result.current, result.view)) {
 			releaseLatestPending(result.current);
 			staleMaskReplies++;
 			requestFrame();
 			return;
 		}
-		renderer.attachField(result.current, result.w, result.h, result.ids, result.dist);
+		const big = viewRectBig(view);
+		let displayed = effectiveField();
+		let retired: FieldRecord | null = null;
+		if (retainedField && camera.z > ZOOM_DEFINITION_START) {
+			// Prefer a full survivor over the strongest partial crop. If neither
+			// covers the viewport, replace only a strip the new crop can serve.
+			if (coversCoast(retainedField, big) && !coversCoast(currentField, big))
+				displayed = retainedField;
+			if (coversCoast(currentField, big) && !coversCoast(retainedField, big))
+				displayed = currentField;
+			const other = displayed === currentField ? retainedField : currentField;
+			if (
+				!coversCoast(displayed, big) &&
+				partialCoverageAllowed(big, other.rectCpu) &&
+				(other !== currentField || coastArrival > 0)
+			) {
+				const replaces = (field: FieldRecord) =>
+					rectContains(insetRect(result.view, 22 / result.z), intersectRects(big, field.rectCpu));
+				if (replaces(other)) retired = other;
+				else if (replaces(displayed)) {
+					retired = displayed;
+					displayed = other;
+				} else if (flight) {
+					deferredUpload = { mask: result };
+					return;
+				} else if (!rectContains(result.view, big)) {
+					// A speculative wheel crop cannot safely displace either strip.
+					releaseLatestPending(result.current);
+					staleMaskReplies++;
+					requestFrame();
+					return;
+				} else retired = other;
+			}
+		}
+		try {
+			renderer.attachField(
+				result.current,
+				result.w,
+				result.h,
+				result.ids,
+				result.dist,
+				displayed.revision,
+			);
+		} catch (error) {
+			// attachField frees the other slot before allocating to respect the
+			// two-pair budget. Only the chosen survivor can still be sampled.
+			currentField = displayed;
+			retainedField = retiredField = null;
+			coastArrival = 1;
+			coastStartedAt = null;
+			reliefDirty = dirtyScene = true;
+			failMask(result.current, error instanceof Error ? error.message : String(error));
+			return;
+		}
+		retainedField = displayed.source === 'worker' ? displayed : null;
+		retiredField = retired;
+		coastArrival = reduced ? 1 : 0;
+		coastStartedAt = null;
 		workerError = '';
 		currentField = {
 			revision: result.current,
@@ -996,12 +1055,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			w: result.w,
 			h: result.h,
 			z: result.z,
-			cameraZ: result.z,
 		};
 		pendingRequestRect = null;
 		pendingRequestCameraZ = result.z;
 		fieldAcceptedCount++;
-		fieldArrivalPending = true;
 		cancelTerrainRetry();
 		terrainStateRevision = result.current;
 		terrainState = pendingWheelRequest ? 'idle' : 'pending';
@@ -1021,6 +1078,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function handleDetail(result: TerrainDetailResult): void {
 		if (destroyed || !renderer) return;
+		if (deferredUpload?.mask.current === result.current) {
+			deferredUpload.detail = () => handleDetail(result);
+			return;
+		}
 		if (!replyAccepted(result.current, result.view)) {
 			releaseLatestPending(result.current);
 			staleMaskReplies++;
@@ -1037,7 +1098,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const cameraZ =
 			acceptedFieldJob && acceptedFieldJob.current === result.current
 				? acceptedFieldJob.z
-				: currentField.cameraZ;
+				: currentField.z;
 		// Avoid uploading an identical revision twice if the worker replies are replayed.
 		if (
 			localTerrain &&
@@ -1074,6 +1135,10 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		retryable: boolean,
 	): void {
 		if (destroyed || !renderer) return;
+		if (deferredUpload?.mask.current === current) {
+			deferredUpload.detail = () => handleDetailUnavailable(current, detailView, reason, retryable);
+			return;
+		}
 		if (!replyAccepted(current, detailView)) {
 			releaseLatestPending(current);
 			staleMaskReplies++;
@@ -1129,7 +1194,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				const bigView = viewRectBig(view);
 				if (
 					!sameZoom(pendingRequestCameraZ, camera.z) ||
-					!sameZoom(currentField.cameraZ, camera.z) ||
+					!sameZoom(currentField.z, camera.z) ||
 					!sameZoom(acceptedFieldJob.z, camera.z) ||
 					!rectContains(currentField.rectCpu, bigView)
 				) {
@@ -1186,17 +1251,9 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				},
 				onError: (error, current) => {
 					if (current !== undefined && current !== activeMaskId) return;
-					if (activeMaskId) {
-						const id = activeMaskId;
-						activeMaskId = 0;
-						if (id === pendingRequestId) {
-							// Suppress repeated paints at this camera, never a later visit.
-							failedMask = { key: pendingRequestKey, epoch: cameraEpoch };
-							releaseLatestPending(id);
-						}
-					}
-					workerError = error.message;
-					requestFrame();
+					const id = activeMaskId;
+					activeMaskId = 0;
+					failMask(id, error.message);
 				},
 			});
 			applyCacheConfig();
@@ -1219,6 +1276,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		cancelTerrainRetry();
 		const viewRect: Rect = [fieldRect[0], fieldRect[1], fieldRect[2], fieldRect[3]];
 		pendingRequestKey = key;
+		deferredUpload = null;
 		pendingRequestRect = [fieldRect[0], fieldRect[1], fieldRect[2], fieldRect[3]];
 		pendingRequestCameraZ = cameraZoom;
 		pendingWheelRequest = wheel !== null;
@@ -1236,7 +1294,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			requestEpoch = cameraEpoch;
 			fieldRequestCount++;
 			if (prefetchTarget) {
-				prefetch = { id, target: { ...prefetchTarget }, rect: viewRect, zoom: cameraZoom };
+				prefetch = { id, target: { ...prefetchTarget } };
 			}
 			forceRefill = false;
 			requestFrame();
@@ -1297,13 +1355,30 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	 */
 	function scheduleRefinement(target: MapView = view): void {
 		if (destroyed || !ready || !renderer) return;
-		if (camera.z <= ZOOM_DEFINITION_START) {
+		if ((flight?.b.z ?? camera.z) <= ZOOM_DEFINITION_START) {
 			clearRefineTimer();
 			return;
 		}
 		startMidRelief();
 		if (flight) {
-			clearRefineTimer();
+			if (!refineDue) return;
+			const destination = viewForCamera(flight.b, target.width, target.height, maxZoom);
+			if (activeMaskId) {
+				// An uninterrupted request for this same destination can still
+				// arrive during the flight. Otherwise flight.b is the queued job.
+				if (
+					pendingRequestId === activeMaskId &&
+					pendingRequestRect &&
+					sameZoom(pendingRequestCameraZ, flight.b.z) &&
+					rectContains(pendingRequestRect, viewRectBig(destination))
+				) {
+					prefetch = { id: activeMaskId, target: flight.b };
+					refineDue = false;
+				}
+				return;
+			}
+			refineDue = false;
+			requestViewField(destination, flight.b);
 			return;
 		}
 		const bigView = viewRectBig(target);
@@ -1326,7 +1401,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const wheelCovered =
 			wheel?.settleTimer != null &&
 			currentField.source === 'worker' &&
-			camera.z < currentField.cameraZ * 2 &&
+			camera.z < currentField.z * 2 &&
 			rectContains(currentField.rectCpu, bigView);
 		if (!forceRefill && (wheelCovered || zoomCovered(bigView))) {
 			if (wheel?.settleTimer == null && !pendingRequestRect && terrainState !== 'pending') {
@@ -1337,25 +1412,37 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		}
 		// Invalidating a request does not interrupt synchronous rasterization.
 		// The live camera is the single replaceable target until the mask replies.
-		if (refineTimer !== null || (wheel && refineDue && activeMaskId)) return;
-		const buffer = bufferSize(target.width, target.height);
-		const refill = wheelRefillView(target);
-		const fieldRect = paddedFieldRect(viewRectBig(refill), 0.055);
-		const dims = fieldTargetSize(buffer.width, buffer.height);
-		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${refill.camera.z.toFixed(4)}`;
+		if (refineTimer !== null || (refineDue && activeMaskId)) return;
 		if (
-			(!forceRefill && key === pendingRequestKey) ||
-			(failedMask?.key === key && failedMask.epoch === cameraEpoch)
-		) {
-			refineDue = false;
+			failedMask?.epoch === cameraEpoch &&
+			failedMask.key === fieldRequest(wheelRefillView(target)).key
+		)
+			return;
+		if (!refineDue) {
+			refineTimer = window.setTimeout(markRefinementDue, REFINE_DELAY_MS);
 			return;
 		}
-		if (refineDue) {
-			refineDue = false;
-			issueFieldRequest(fieldRect, refill.camera.z, dims, key, null);
-		} else {
-			refineTimer = window.setTimeout(markRefinementDue, REFINE_DELAY_MS);
+		refineDue = false;
+		requestViewField(wheelRefillView(target), null);
+	}
+
+	function fieldRequest(target: MapView) {
+		const buffer = bufferSize(target.width, target.height);
+		const fieldRect = paddedFieldRect(viewRectBig(target), 0.055);
+		const dims = fieldTargetSize(buffer.width, buffer.height);
+		const key = `${rectKey(fieldRect)}|${dims.w}x${dims.h}|${target.camera.z.toFixed(4)}`;
+		return { fieldRect, dims, key };
+	}
+
+	function requestViewField(target: MapView, destination: Camera | null): void {
+		const { fieldRect, dims, key } = fieldRequest(target);
+		if (
+			(!destination && !forceRefill && key === pendingRequestKey) ||
+			(failedMask?.key === key && failedMask.epoch === cameraEpoch)
+		) {
+			return;
 		}
+		issueFieldRequest(fieldRect, target.camera.z, dims, key, destination);
 	}
 
 	function paint(now: number): void {
@@ -1421,7 +1508,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		const zoomMode = camera.z > ZOOM_DEFINITION_START;
 		const bigView = viewRectBig(view);
 		const viewGl = cpuRectToGL(bigView);
-		const field = effectiveField();
 		let terrain: TerrainChoice = {
 			kind: 'overview',
 			revision: 0,
@@ -1440,14 +1526,30 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				definition: 0,
 			},
 		];
-		let tideLayers: ZoomTideFieldLayer[] = [];
+		if (
+			deferredUpload &&
+			(!flight ||
+				rectContains(insetRect(deferredUpload.mask.view, 22 / deferredUpload.mask.z), bigView))
+		) {
+			const { mask, detail } = deferredUpload;
+			deferredUpload = null;
+			handleMasks(mask);
+			if (currentField.revision === mask.current) detail?.();
+		}
+		let coast: ZoomCoast = {
+			home: HOME_FIELD_RECORD,
+			retained: null,
+			incoming: null,
+			retired: null,
+			arrival: 1,
+		};
 		let zoomSceneKey = '';
 		if (zoomMode) {
 			scheduleRefinement();
 			terrain = chooseTerrain(bigView);
 			terrainLayers = buildTerrainLayers(bigView, terrain);
-			tideLayers = buildTideLayers(field);
-			zoomSceneKey = `${rectKey(viewGl)}|${camera.z.toFixed(5)}|${tideLayersKey(tideLayers)}|${canvas.width}x${canvas.height}`;
+			coast = buildCoast(bigView, now);
+			zoomSceneKey = `${rectKey(viewGl)}|${camera.z.toFixed(5)}|${coast.retained?.revision}:${coast.incoming?.revision}:${coast.arrival}|${canvas.width}x${canvas.height}`;
 			if (lastMode !== 'zoom') {
 				reliefDirty = true;
 				lastZoomTerrain = null;
@@ -1456,7 +1558,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			const terrainKey = `${terrain.kind}:${terrain.revision}:${terrain.z}:${terrain.step}:${rectKey(terrain.rectCpu)}`;
 			const local = terrain.kind === 'local' ? localTerrain : null;
 			const terrainChanged = lastZoomTerrain?.key !== terrainKey;
-			if (lastZoomTerrain && (terrainChanged || fieldArrivalPending)) {
+			if (lastZoomTerrain && terrainChanged) {
 				if (haveZoomContent && !reduced && renderer.copyContentToPrior()) {
 					priorState = { at: now, viewGl: lastZoomViewGl };
 					const previous = lastZoomTerrain.local;
@@ -1482,15 +1584,19 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				lastZoomTerrain = { key: terrainKey, local };
 				reliefDirty = true;
 			}
-			fieldArrivalPending = false;
-			const signature = `${canvas.width}x${canvas.height}|${rectKey(viewGl)}|${camera.z.toFixed(5)}|${(camera.z / field.z).toFixed(5)}|${field.revision}|${rectKey(field.rectGl)}|${terrainLayersKey(terrainLayers)}`;
+			const signature = `${zoomSceneKey}|${terrainLayersKey(terrainLayers)}`;
 			if (signature !== lastZoomReliefSignature) {
 				lastZoomReliefSignature = signature;
 				reliefDirty = true;
 			}
 		} else {
-			clearRefineTimer();
 			scheduleRefinement();
+			if (!flight && retainedField) {
+				renderer.retainField(currentField.revision);
+				retainedField = null;
+				retiredField = null;
+				coastArrival = 1;
+			}
 			if (lastMode === 'zoom') {
 				if (priorState) {
 					renderer.clearPrior();
@@ -1542,12 +1648,9 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			if (zoomMode) {
 				if (reliefDirty || !haveZoomContent) {
 					renderer.renderZoomRelief({
-						viewCpu: bigView,
 						viewGl,
-						atlasGl: field.rectGl,
 						zoom: camera.z,
-						factor: camera.z / field.z,
-						fieldRevision: field.source === 'worker' ? field.revision : 0,
+						coast,
 						terrains: terrainLayers,
 					});
 					haveZoomContent = true;
@@ -1576,7 +1679,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				renderer.renderZoomTide({
 					viewGl,
 					zoom: camera.z,
-					fields: tideLayers,
+					coast,
 					time: reduced ? 1.78 : now / 1000,
 					mouseX,
 					mouseY,
@@ -1631,7 +1734,12 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	}
 
 	function isAnimating(): boolean {
-		return !reduced && (active !== null || priorState !== null);
+		return (
+			!reduced &&
+			(active !== null ||
+				priorState !== null ||
+				(coastArrival < 1 && coastStartedAt !== null && camera.z > ZOOM_DEFINITION_START))
+		);
 	}
 
 	function updateTide(now: number, zoomMode: boolean): void {
@@ -1690,13 +1798,15 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (!renderer) return options.pickFallback?.(worldXq4, worldYq4) ?? null;
 		refreshView();
 		const big = q4ToBigPoint(worldXq4, worldYq4);
-		const effective = effectiveField();
-		// Use one whole field per query point, never a blend: worker ids inside
-		// the retained worker rect, approved home ids everywhere else.
-		const field =
-			effective.source === 'worker' && pointInRect(effective.rectCpu, big.x, big.y)
-				? effective
-				: HOME_FIELD_RECORD;
+		let field = HOME_FIELD_RECORD;
+		if (camera.z > ZOOM_DEFINITION_START) {
+			const kept = coverageAt(retainedField, big.x, big.y);
+			const inherited = coverageAt(retiredField, big.x, big.y) * (1 - ease((kept - 0.9) / 0.1));
+			const next = coverageAt(currentField, big.x, big.y) * Math.max(coastArrival, inherited);
+			const old = kept * (1 - next);
+			if (next > 0 && next >= old) field = currentField;
+			else if (old > 0 && retainedField) field = retainedField;
+		}
 		const result = renderer.readIndexAt(
 			field.source === 'worker' ? field.revision : 0,
 			field.rectCpu,
@@ -1994,9 +2104,14 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		clearRefineTimer();
 		cancelTerrainRetry();
 		releaseLatestPending(pendingRequestId);
-		activeMaskId = 0;
+		// The worker survives context loss. Its running mask still owns the
+		// slot until the reply or error, even though its GPU target is gone.
 		failedMask = null;
 		currentField = HOME_FIELD_RECORD;
+		retainedField = null;
+		retiredField = null;
+		coastArrival = 1;
+		coastStartedAt = null;
 		acceptedFieldJob = null;
 		localTerrain = null;
 		terrainState = 'idle';

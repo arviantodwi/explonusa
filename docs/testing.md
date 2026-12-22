@@ -46,7 +46,7 @@ Never use the built-in browser in Pencil / Pen.dev (the Pen app, exposed through
 | `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables type-aware lint and type check. Generated JSON under `src/lib/data/*.generated.json`, `.openchamber/**` plan files, build output and test output are ignored by Oxfmt. |
 | `pnpm check:docs`                       | Validate documentation routing, stamps, links and file references.                                                                                                                                                                                                  |
 | `pnpm build`                            | `vp build`: SvelteKit + adapter-static production build into `build/`.                                                                                                                                                                                              |
-| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 65 tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                               |
+| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 74 tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                               |
 | `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                                                          |
 | `pnpm exec playwright install chromium` | Install/update the Playwright browser if the cache is empty. Chromium 1260 / Chrome for Testing 161.0.8219.4 is installed on this host.                                                                                                                             |
 
@@ -62,7 +62,7 @@ Check [server ownership](architecture.md#development-server-management) first. O
 - **Dev-only hooks:** `ExploreMap.svelte` exposes `window.__explonusaMap` and `window.__explonusaTileCache` (`disable()`, `disablePrefetch()`, `setBudget(mb)`, `stats()`) only when `import.meta.env.DEV` for Playwright camera/cache control and direct API assertions. Live state is read from `data-*` attributes on `main.explore`: camera, home scale, zoom mode, definition, field source/z/revision/rect, terrain source/z/step, accepted/requested/stale counts, worker rejected/restart counts, mid status, reduced motion, still time, resolve, prior activity and worker/terrain errors. Production builds do not expose the window hooks or test fixtures.
 - **Check caveat:** `.openchamber/**` (including user plan markdown under `.openchamber/plans/*.md`) is excluded from Oxfmt in `vite.config.ts` so `pnpm check` stays green without reformatting user plan files.
 
-## Test files (65 tests)
+## Test files (74 tests)
 
 ### `e2e/smoke.spec.ts` (1 test)
 
@@ -78,7 +78,7 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 4. **`zoom controls zoom in, update the scale bar, and zoom back out`** checks `500 km` -> `250 km` -> `500 km` and Zoom out state.
 5. **`Explore with AI answers locally and opens the matching guide`** submits `dive spots`, expects guide heading + CTA.
 
-### `e2e/regional-tide.spec.ts` (10 tests)
+### `e2e/regional-tide.spec.ts` (15 tests)
 
 1. Rebuild island sets independently from all mask parts and the Fit index, compare all 514 regions and check the current and previous membership channels.
 2. Hover Bulungan island 232 at Fit and verify its offshore pixel also lights when selecting another member.
@@ -90,6 +90,11 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 8. At Fit force WebGL context loss, restore the selection and check that reset clears the surf.
 9. In WebGL 1 delay startup and restoration image decodes, lose the context twice, then release both stale decodes. Check readiness, surf, clearing and GL errors.
 10. Repeat the overlapping loss and restoration test in WebGL 2.
+11. Freeze only the surf clock, hold the worker revision and track bright pixels on Badung's west coast during an animated zoom. Release the clock and check for motion at rest.
+12. Deliver a tighter destination mask early and check that the original field stays visible and pickable until the view approaches the destination.
+13. Change only the wave time in two 96x views of Timor. Check that Belu's breakers move on the Indonesian coast and stay off the foreign coast and shared inland borders.
+14. In WebGL 1 interrupt an overlapping pair of offset crops with a third. Track the bright pixels in the strip only the first crop covered.
+15. Repeat the interrupted overlap check in WebGL 2.
 
 The browser tests use 1600x960 DPR1 and stubbed terrain. The focus interruption and crossfade tests run with normal motion. The zoom QA fixture below uses the original design sources, so use the live framebuffer tests for regional membership changes.
 
@@ -105,7 +110,7 @@ The browser tests use 1600x960 DPR1 and stubbed terrain. The focus interruption 
 - **Resize at home:** Full HD -> QHD -> Ultrawide keeps `(800,480,1)`, updates `data-home-scale` 1.2->1.6->1.8, refits pins and switches ruler 500->250 km at Ultrawide.
 - **Ultrawide edge picking:** At 3440x1440 left wing `(100,720)` and right wing `(3340,720)` hover/click never show readout and leave camera at home; interior Sintang `(1360,558)` picks and click zooms to the approved focus z≈12.1867. Dynamic import checks CPU fallback: `pickRegionByGeometry(-5,480)`/`(1605,480)` null, `(600,390)` region 319.
 
-### `e2e/zoom.spec.ts` (40 tests)
+### `e2e/zoom.spec.ts` (44 tests)
 
 **Zoom QA fixture renders (2 tests).**
 
@@ -174,6 +179,13 @@ The browser tests use 1600x960 DPR1 and stubbed terrain. The focus interruption 
 38. **Reduced-motion return after Fit** selects Barito Timur and holds tile `10/836/515.png` until the mask is accepted. The tile completes at Fit, the late reply is rejected, and selecting Timur again must recover local z10 with no further gesture.
 39. **Reduced-motion return during a replacement request** holds the same tile, clicks Barito Selatan and restores the Timur camera as soon as the second request starts. The original mask must allow a fresh request after its terrain job was superseded. Only the final terrain detail is accepted.
 40. **Selected detail during a normal-motion refill** pans 89 px and tracks a 128 × 128 px patch inside Timur. The test samples the WebGL buffer during the fade and after settling. The mean absolute luminance Laplacian must stay above 80% of the initial value, catching a temporary loss of texture that terrain source and tile zoom alone cannot detect.
+
+**Mask scheduling and recovery (4 tests, 1600x960 DPR1).**
+
+41. Hold the first mask while five animated commands replace the target. Only the first and last jobs reach the worker, and the last produces local terrain.
+42. Inject an error for the first mask and verify the same queue and recovery behavior.
+43. Fail a projected mask after the wheel quiet timer. The exact landing still gets its own mask and terrain.
+44. Fail the shore texture upload after the index succeeds. Verify there is no retry loop and returning from Fit recovers.
 
 ## Deterministic coordinates
 

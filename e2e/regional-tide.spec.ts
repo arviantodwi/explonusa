@@ -249,6 +249,180 @@ test('Klungkung and Badung share Bali surf but keep distinct washes and detached
 	}
 });
 
+async function controlSurfClock(page: Page, version: 'webgl' | 'webgl2' = 'webgl2'): Promise<void> {
+	await page.addInitScript((api) => {
+		const gl =
+			api === 'webgl2' ? WebGL2RenderingContext.prototype : WebGLRenderingContext.prototype;
+		const clocks = new WeakSet<WebGLUniformLocation>();
+		// oxlint-disable-next-line typescript/unbound-method -- Forward each canvas's own GL context.
+		gl.getUniformLocation = new Proxy(gl.getUniformLocation, {
+			apply(target, context, [program, name]) {
+				const result = target.call(context, program, name);
+				if (result && name === 'u_still') clocks.add(result);
+				return result;
+			},
+		});
+		// oxlint-disable-next-line typescript/unbound-method -- The proxy preserves the caller as `context`.
+		gl.uniform1f = new Proxy(gl.uniform1f, {
+			apply(target, context, [uniform, value]) {
+				const time = document.documentElement.dataset.surfTime;
+				target.call(context, uniform, clocks.has(uniform) && time ? Number(time) : value);
+			},
+		});
+	}, version);
+}
+
+test('Badung keeps the same bright patches through a small animated zoom on one mask', async ({
+	page,
+}) => {
+	await controlSurfClock(page);
+	await page.addInitScript(() => {
+		// Keep the first crop stable throughout the flight, including on slow GL.
+		window.Worker = class extends Worker {
+			override postMessage(message: { type: string; current: number }) {
+				if (message.type === 'masks' && message.current > 1) return;
+				super.postMessage(message);
+			}
+		};
+	});
+	await page.clock.install();
+	await openMap(page);
+	await fly(page, { x: 716.1018584, y: 631.6070796, z: 37.6039933 });
+	await page.evaluate(() => {
+		document.documentElement.dataset.surfTime = '1.78';
+		(window as MapWindow).__explonusaMap.setSelected({ regionId: 276, island: 15 });
+	});
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.waitForFunction(
+		() => (window as MapWindow).__explonusaMap.getView().reducedMotion === false,
+	);
+	await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+	// The anchor stays fixed. Even the furthest point of this crop moves
+	// less than 0.07 px at the final zoom, while the old noise moved ~10 units.
+	const sample = () =>
+		page.evaluate(() => {
+			const gl = document.querySelector<HTMLCanvasElement>('canvas.map')!.getContext('webgl2')!;
+			const rgba = new Uint8Array(360 * 180 * 4);
+			gl.readPixels(410, 960 - 352 - 180, 360, 180, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+			const green: number[] = [];
+			for (let i = 0; i < rgba.length; i += 4) green.push(rgba[i + 1]);
+			const view = (window as MapWindow).__explonusaMap.getView();
+			return { green, z: view.camera.z, revision: view.fieldRevision };
+		});
+	const before = await sample();
+	await page.evaluate(() =>
+		(window as MapWindow).__explonusaMap.zoomBy(1.0003, {
+			ms: 64,
+			clientX: 590,
+			clientY: 442,
+		}),
+	);
+	await page.clock.runFor(32);
+	const during = await sample();
+	await page.clock.runFor(64);
+	const after = await sample();
+	expect(during.z).toBeGreaterThan(before.z);
+	expect(during.z).toBeLessThan(after.z);
+	expect(after.revision).toBe(before.revision);
+	const bright = before.green.flatMap((g, i) => (g > 115 ? [i] : []));
+	expect(bright.length).toBeGreaterThan(150);
+	const change = (frame: typeof before) =>
+		bright.reduce((sum, i) => sum + Math.abs(before.green[i] - frame.green[i]), 0) / bright.length;
+	expect(change(during)).toBeLessThan(8);
+	expect(change(after)).toBeLessThan(8);
+	await page.evaluate(() => {
+		delete document.documentElement.dataset.surfTime;
+	});
+	await page.clock.runFor(480);
+	const rolling = await sample();
+	expect(rolling.z).toBe(after.z);
+	expect(change(rolling)).toBeGreaterThan(10);
+});
+
+test('Belu surf excludes inland borders and the foreign coast on the same island', async ({
+	page,
+}) => {
+	await controlSurfClock(page);
+	await openMap(page);
+	const probe = async (x: number, y: number) => {
+		await fly(page, { x, y, z: 96 });
+		return page.evaluate(async () => {
+			const map = (window as MapWindow).__explonusaMap;
+			const gl = document.querySelector<HTMLCanvasElement>('canvas.map')!.getContext('webgl2')!;
+			const sample = async (time: string) => {
+				map.setSelected(null);
+				await new Promise(requestAnimationFrame);
+				document.documentElement.dataset.surfTime = time;
+				map.setSelected({ regionId: 296, island: 10 });
+				await new Promise(requestAnimationFrame);
+				const pixels = new Uint8Array(1600 * 960 * 4);
+				gl.readPixels(0, 0, 1600, 960, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+				return pixels;
+			};
+			const a = await sample('1.78');
+			const b = await sample('3.42');
+			let total = 0;
+			let centre = 0;
+			for (let i = 0; i < a.length; i += 4) {
+				if (Math.abs(a[i + 1] - b[i + 1]) <= 2) continue;
+				total++;
+				if (Math.abs(((i / 4) % 1600) - 800) < 120 && Math.abs(Math.floor(i / 6400) - 480) < 120)
+					centre++;
+			}
+			return { total, centre };
+		});
+	};
+	// Includes cracks between Belu and two neighbours, one across the frontier.
+	expect((await probe(1006.05, 652.92)).total).toBe(0);
+	const coastal = await probe(1007, 639.64);
+	expect(coastal.centre).toBe(0);
+	expect(coastal.total).toBeGreaterThan(100);
+});
+
+test('a prefetched tight crop waits for coverage while the displayed coast remains pickable', async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		window.Worker = class extends Worker {
+			constructor(...args: ConstructorParameters<typeof Worker>) {
+				super(...args);
+				this.addEventListener('message', (e) => {
+					if (e.data.type === 'masks')
+						document.documentElement.dataset.prefetched = String(e.data.z);
+				});
+			}
+		};
+	});
+	await page.clock.install();
+	await openMap(page, 'no-preference');
+	await fly(page, { x: 715.0454, y: 637.809, z: 24 });
+	await page.waitForFunction(() => !(window as MapWindow).__explonusaMap.getView().priorActive);
+	await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+	await page.evaluate(() => {
+		const map = (window as MapWindow).__explonusaMap;
+		map.setSelected({ regionId: 276, island: 15 });
+		map.zoomBy(2, { ms: 800 });
+	});
+	await expect(page.locator('html')).toHaveAttribute('data-prefetched', '48', { timeout: 15000 });
+	await page.clock.runFor(32);
+	const state = () =>
+		page.evaluate(() => {
+			const map = (window as MapWindow).__explonusaMap;
+			const { fieldZ, fieldAccepted, fieldRequested, camera } = map.getView();
+			return { fieldZ, fieldAccepted, fieldRequested, z: camera.z, hit: map.pickClient(805, 510) };
+		});
+	const during = await state();
+	expect(during.z).toBeGreaterThan(24);
+	expect(during).toMatchObject({
+		fieldZ: 24,
+		fieldAccepted: 2,
+		hit: { regionId: 276, island: 15 },
+	});
+	await page.clock.fastForward(800);
+	await page.clock.fastForward(250);
+	expect(await state()).toMatchObject({ fieldZ: 48, fieldRequested: 2, z: 48 });
+});
+
 test('clearing or reversing a one-frame region switch preserves the visible mixture', async ({
 	page,
 }) => {
@@ -386,14 +560,7 @@ test('Fit restores regional surf after WebGL context loss and clears it on reset
 });
 
 for (const version of ['webgl', 'webgl2'] as const) {
-	test(`${version} ignores obsolete image decodes during startup and overlapping restores`, async ({
-		page,
-	}) => {
-		const errors: string[] = [];
-		page.on('pageerror', (error) => errors.push(error.message));
-		page.on('console', (message) => {
-			if (message.text().includes('INVALID_OPERATION')) errors.push(message.text());
-		});
+	async function useVersion(page: Page) {
 		await page.addInitScript((api) => {
 			if (api === 'webgl') {
 				const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext');
@@ -403,6 +570,104 @@ for (const version of ['webgl', 'webgl2'] as const) {
 					},
 				});
 			}
+		}, version);
+	}
+
+	test(`${version} keeps a worker-only strip lit when a third crop interrupts a handoff`, async ({
+		page,
+	}) => {
+		await useVersion(page);
+		await controlSurfClock(page, version);
+		await page.addInitScript(() => {
+			window.Worker = class extends Worker {
+				constructor(...args: ConstructorParameters<typeof Worker>) {
+					super(...args);
+					this.addEventListener('message', (e) => {
+						if (e.data.current < 2) return;
+						// Keep terrain constant and release the third mask between frames.
+						if (e.data.type === 'detail') e.stopImmediatePropagation();
+						if (e.data.type !== 'masks') return;
+						const root = document.documentElement.dataset;
+						if (e.data.current === 3 && root.crop !== '3') {
+							e.stopImmediatePropagation();
+							window.addEventListener(
+								'release-third',
+								() => this.dispatchEvent(new MessageEvent('message', { data: e.data })),
+								{ once: true },
+							);
+						}
+						root.crop = String(e.data.current);
+					});
+				}
+			};
+		});
+		await page.clock.install();
+		await openMap(page);
+		const camera = { x: 716.1018584, y: 631.6070796, z: 37.6039933 };
+		await fly(page, camera);
+		await page.evaluate(async () => {
+			document.documentElement.dataset.surfTime = '1.78';
+			(window as MapWindow).__explonusaMap.setSelected({ regionId: 276, island: 15 });
+			await new Promise(requestAnimationFrame);
+		});
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await page.waitForFunction(
+			() => (window as MapWindow).__explonusaMap.getView().reducedMotion === false,
+		);
+		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+		const move = (offset: number) =>
+			page.evaluate((target) => (window as MapWindow).__explonusaMap.flyToCamera(target, 1), {
+				...camera,
+				x: camera.x + offset / camera.z,
+			});
+		await move(760);
+		await expect(page.locator('html')).toHaveAttribute('data-crop', '2', { timeout: 15000 });
+		await page.clock.fastForward(32);
+		await move(380);
+		await expect(page.locator('html')).toHaveAttribute('data-crop', '3', { timeout: 15000 });
+		// The second crop is dominant but does not reach the west coast.
+		await page.clock.fastForward(144);
+		const sample = () =>
+			page.evaluate((api) => {
+				const gl = document
+					.querySelector<HTMLCanvasElement>('canvas.map')!
+					.getContext(api) as WebGLRenderingContext;
+				const pixels = new Uint8Array(220 * 180 * 4);
+				gl.readPixels(40, 428, 220, 180, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+				const bright: number[] = [];
+				for (let i = 0; i < pixels.length; i += 4)
+					if (pixels[i + 1] > 115 && pixels[i + 1] - pixels[i] > 60 && pixels[i + 2] > 145)
+						bright.push(i);
+				const { fieldRevision, fieldAccepted } = (window as MapWindow).__explonusaMap.getView();
+				return { bright, fieldRevision, fieldAccepted, error: gl.getError() };
+			}, version);
+		const before = await sample();
+		expect(before).toMatchObject({ fieldRevision: 2, fieldAccepted: 2, error: 0 });
+		expect(before.bright.length).toBeGreaterThan(100);
+		await page.evaluate(() => window.dispatchEvent(new Event('release-third')));
+		for (const ms of [16, 96, 120]) {
+			await page.clock.fastForward(ms);
+			const frame = await sample();
+			expect(frame.error).toBe(0);
+			expect(frame.fieldAccepted).toBe(3);
+			const lit = new Set(frame.bright);
+			expect(before.bright.filter((i) => lit.has(i)).length).toBeGreaterThan(
+				before.bright.length * 0.8,
+			);
+		}
+		expect((await sample()).fieldRevision).toBe(3);
+	});
+
+	test(`${version} ignores obsolete image decodes during startup and overlapping restores`, async ({
+		page,
+	}) => {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		page.on('console', (message) => {
+			if (message.text().includes('INVALID_OPERATION')) errors.push(message.text());
+		});
+		await useVersion(page);
+		await page.addInitScript(() => {
 			// Hold the first overview and the next renderer's last optional image.
 			// Unlike fetch, an already running decode cannot be cancelled by AbortSignal.
 			let held = 0;
@@ -421,7 +686,7 @@ for (const version of ['webgl', 'webgl2'] as const) {
 					return bitmap;
 				},
 			});
-		}, version);
+		});
 		await stubTerrarium(page);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.goto('/explore');

@@ -302,7 +302,28 @@ function computeField(
 		}
 	}
 	const edtLand = edt(land, W, H);
-	const edtNonland = edt(nonland, W, H);
+	// Independently simplified sides of an inland border can leave a gap
+	// up to twice the graph tolerance (Belu, Timor). Close it for relief and
+	// coast seeds only. Offshore owners still use the original land seeds,
+	// and the region index, including unpickable water, stays untouched.
+	const maxGap = Math.ceil((2 * graph().tolerance * W) / job.view[2]);
+	function closeGap(i: number, stride: number, remaining: number): void {
+		const limit = Math.min(remaining, maxGap + 1);
+		for (let offset = 1; offset <= limit; offset++) {
+			const j = i + offset * stride;
+			if (!region[j] && !foreign[j]) continue;
+			if (offset === 1 || (region[j] && (region[j] === region[i] || island[j] !== island[i])))
+				return;
+			for (let k = i + stride; k !== j; k += stride) {
+				if (!region[j]) foreignLand[k] = 1;
+				else {
+					land[k] = 1;
+					nonland[k] = 0;
+				}
+			}
+			return;
+		}
+	}
 
 	const internalSeed = new Uint8Array(N);
 	for (let y = 0; y < H; y++) {
@@ -311,6 +332,10 @@ function computeField(
 			const i = row + x;
 			const id = region[i];
 			if (!id) continue;
+			if (x + 1 < W && !region[i + 1]) closeGap(i, 1, W - 1 - x);
+			if (y + 1 < H && !region[i + W]) closeGap(i, W, H - 1 - y);
+			if (x > 0 && !region[i - 1]) closeGap(i, -1, x);
+			if (y > 0 && !region[i - W]) closeGap(i, -W, y);
 			let seed = false;
 			if (x > 0 && region[i - 1] > id) seed = true;
 			else if (x < W - 1 && region[i + 1] > id) seed = true;
@@ -319,6 +344,7 @@ function computeField(
 			if (seed) internalSeed[i] = 1;
 		}
 	}
+	const edtNonland = edt(nonland, W, H);
 	// Rasterize the 38 approved province border paths in view space as divider
 	// seeds alongside the shared region boundaries.
 	const data = graph();
@@ -349,7 +375,7 @@ function computeField(
 				const y = Math.round(ay + dy * t - 0.5);
 				if (x < 0 || y < 0 || x >= W || y >= H) continue;
 				const index = y * W + x;
-				if (land[index]) internalSeed[index] = 1;
+				if (region[index]) internalSeed[index] = 1;
 			}
 		}
 	}

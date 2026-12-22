@@ -603,30 +603,35 @@ test.describe('Live zoom worker and terrain', () => {
 		// Normal motion observes the 420ms DEM fade via world-space prior resolve.
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await waitForAttrs(page, (data) => data['data-reduced-motion'] === 'false', 5000);
-		await page.evaluate(
-			({ x, y, z }) =>
-				(
-					window as unknown as {
-						__explonusaMap: { flyToCamera: (camera: unknown, ms?: number) => void };
-					}
-				).__explonusaMap.flyToCamera({ x, y, z }, 0),
-			{ x: 617.5, y: 374.8333, z: 4 },
-		);
 		const samples = await page.evaluate(async () => {
 			const node = document.querySelector('main.explore') as HTMLElement;
 			const out: Array<{ terrain: string; prior: string; resolve: number }> = [];
-			const start = performance.now();
-			while (performance.now() - start < 7000) {
+			// Software GL can block timers longer than the entire fade. Record
+			// the first presented frame even when the next one has settled.
+			const observer = new MutationObserver(() => {
 				out.push({
 					terrain: node.dataset.terrainSource ?? '',
 					prior: node.dataset.priorActive ?? '',
 					resolve: Number(node.dataset.resolve ?? '1'),
 				});
-				const sawPrior = out.some((sample) => sample.prior === 'true');
-				const last = out[out.length - 1];
-				if (sawPrior && last.prior === 'false' && last.terrain === 'mid') break;
-				await new Promise((resolve) => setTimeout(resolve, 25));
+			});
+			observer.observe(node, {
+				attributeFilter: ['data-prior-active', 'data-resolve', 'data-terrain-source'],
+			});
+			const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+			map.flyToCamera({ x: 617.5, y: 374.8333, z: 4 }, 0);
+			const start = performance.now();
+			while (performance.now() - start < 7000) {
+				await new Promise(requestAnimationFrame);
+				const last = out.at(-1);
+				if (
+					last?.prior === 'false' &&
+					last.terrain === 'mid' &&
+					out.some((s) => s.prior === 'true')
+				)
+					break;
 			}
+			observer.disconnect();
 			return out;
 		});
 		expect(samples.some((sample) => sample.prior === 'true')).toBe(true);
@@ -2148,8 +2153,8 @@ test.describe('Wheel zoom', () => {
 
 	// Hold the real second mask until the next wheel frame. Controlling the
 	// reply order keeps these races reproducible even on software WebGL.
-	async function holdSecondMask(page: Page) {
-		await page.addInitScript(() => {
+	async function holdSecondMask(page: Page, fail = false) {
+		await page.addInitScript((fail) => {
 			window.Worker = class extends Worker {
 				constructor(...args: ConstructorParameters<typeof Worker>) {
 					super(...args);
@@ -2157,9 +2162,12 @@ test.describe('Wheel zoom', () => {
 						if (event.data.type !== 'masks' || event.data.current !== 2) return;
 						this.removeEventListener('message', hold);
 						event.stopImmediatePropagation();
+						const data = fail
+							? { ...event.data, type: 'error', message: 'failed projected crop' }
+							: event.data;
 						window.addEventListener(
 							'release-mask',
-							() => this.dispatchEvent(new MessageEvent('message', { data: event.data })),
+							() => this.dispatchEvent(new MessageEvent('message', { data })),
 							{ once: true },
 						);
 						document.documentElement.dataset.heldMask = String(event.data.z);
@@ -2167,7 +2175,7 @@ test.describe('Wheel zoom', () => {
 					this.addEventListener('message', hold);
 				}
 			};
-		});
+		}, fail);
 	}
 
 	test('pressing a retained zoom-out field picks the same regency as hover', async ({ page }) => {
@@ -2233,50 +2241,56 @@ test.describe('Wheel zoom', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('sustained zoom-out widens only the moving crop and settles at exact resolution', async ({
-		page,
-	}) => {
-		const errors = collectErrors(page);
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await page.clock.install();
-		await holdSecondMask(page);
-		await openExplore(page);
-		await setQ4Camera(page, { x: 625, y: 373, z: 64 });
-		await waitForAttrs(page, (v) => v['data-terrain-source'] === 'local');
-		// Advance one input per frame even when software WebGL takes more than
-		// the whole quiet interval to draw a frame in real time.
-		await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
-		await page.evaluate(() => {
-			const canvas = document.querySelector('canvas.map')!;
-			let count = 0;
-			function send() {
-				const deltaY = count === 0 ? 50 : 8;
-				canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY }));
-				if (++count < 8) requestAnimationFrame(send);
-			}
-			send();
-		});
-		await page.clock.runFor(8 * 16);
-		const expected = 64 * Math.exp(-(50 + 7 * 8) * 0.0028);
-		await expect(page.locator('html')).toHaveAttribute('data-held-mask', /.+/);
-		const projected = Number(await page.locator('html').getAttribute('data-held-mask'));
-		expect(projected).toBeLessThan(expected);
-		expect(projected).toBeGreaterThanOrEqual(expected / 2 - 1e-6);
-		await page.clock.runFor(150);
-		await page.evaluate(() => window.dispatchEvent(new Event('release-mask')));
-		await page.clock.resume();
-		const final = await waitForAttrs(
-			page,
-			(v) =>
-				v['data-field-z'] === expected.toFixed(4) &&
-				v['data-terrain-source'] === 'local' &&
-				v['data-detail-accepted'] === '2',
+	for (const fail of [false, true]) {
+		test(
+			fail
+				? 'a projected mask error after the quiet timer still refines the landing'
+				: 'sustained zoom-out widens only the moving crop and settles at exact resolution',
+			async ({ page }) => {
+				const errors = collectErrors(page);
+				await page.emulateMedia({ reducedMotion: 'reduce' });
+				await page.clock.install();
+				await holdSecondMask(page, fail);
+				await openExplore(page);
+				await setQ4Camera(page, { x: 625, y: 373, z: 64 });
+				await waitForAttrs(page, (v) => v['data-terrain-source'] === 'local');
+				// Advance one input per frame even when software WebGL takes more than
+				// the whole quiet interval to draw a frame in real time.
+				await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+				await page.evaluate(() => {
+					const canvas = document.querySelector('canvas.map')!;
+					let count = 0;
+					function send() {
+						const deltaY = count === 0 ? 50 : 8;
+						canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY }));
+						if (++count < 8) requestAnimationFrame(send);
+					}
+					send();
+				});
+				await page.clock.runFor(8 * 16);
+				const expected = 64 * Math.exp(-(50 + 7 * 8) * 0.0028);
+				await expect(page.locator('html')).toHaveAttribute('data-held-mask', /.+/);
+				const projected = Number(await page.locator('html').getAttribute('data-held-mask'));
+				expect(projected).toBeLessThan(expected);
+				expect(projected).toBeGreaterThanOrEqual(expected / 2 - 1e-6);
+				await page.clock.runFor(150);
+				await page.evaluate(() => window.dispatchEvent(new Event('release-mask')));
+				await page.clock.resume();
+				const final = await waitForAttrs(
+					page,
+					(v) =>
+						v['data-field-z'] === expected.toFixed(4) &&
+						v['data-terrain-source'] === 'local' &&
+						v['data-detail-accepted'] === '2',
+				);
+				expect(final['data-camera']).toBe(`625.0000,373.0000,${expected.toFixed(4)}`);
+				expect(final['data-field-requested']).toBe('3');
+				expect(final['data-field-accepted']).toBe('2');
+				expect(final['data-worker-error']).toBe('');
+				expect(errors).toEqual([]);
+			},
 		);
-		expect(final['data-camera']).toBe(`625.0000,373.0000,${expected.toFixed(4)}`);
-		expect(final['data-field-requested']).toBe('3');
-		expect(final['data-field-accepted']).toBe('2');
-		expect(errors).toEqual([]);
-	});
+	}
 
 	for (const reverse of [false, true]) {
 		const scenario = reverse
@@ -2334,45 +2348,126 @@ test.describe('Wheel zoom', () => {
 		});
 	}
 
-	test('a failed wheel mask can be requested again after Fit without a retry loop', async ({
-		page,
-	}) => {
-		const errors = collectErrors(page);
-		await page.addInitScript(() => {
-			window.Worker = class extends Worker {
-				constructor(...args: ConstructorParameters<typeof Worker>) {
-					super(...args);
-					this.addEventListener('message', (event) => {
-						if (event.data.type === 'masks' && event.data.current === 1) {
-							event.data.type = 'error';
-							event.data.message = 'one failed mask';
+	for (const upload of [false, true]) {
+		test(
+			upload
+				? 'a failed shore texture upload releases its request and recovers after Fit'
+				: 'a failed wheel mask can be requested again after Fit without a retry loop',
+			async ({ page }) => {
+				const errors = collectErrors(page);
+				await page.addInitScript((upload) => {
+					if (upload) {
+						const gl = WebGL2RenderingContext.prototype;
+						const send = Reflect.get(gl, 'texImage2D');
+						let raw = 0;
+						gl.texImage2D = new Proxy(send, {
+							apply(target, context, args) {
+								if (args[2] === gl.RGB && args[8] instanceof Uint8Array && ++raw === 2) {
+									throw new Error('one failed mask');
+								}
+								return Reflect.apply(target, context, args);
+							},
+						});
+						return;
+					}
+					window.Worker = class extends Worker {
+						constructor(...args: ConstructorParameters<typeof Worker>) {
+							super(...args);
+							this.addEventListener('message', (event) => {
+								if (event.data.type === 'masks' && event.data.current === 1) {
+									event.data.type = 'error';
+									event.data.message = 'one failed mask';
+								}
+							});
 						}
+					};
+				}, upload);
+				await openExplore(page);
+				const scroll = () =>
+					page.evaluate(() => {
+						document
+							.querySelector('canvas.map')!
+							.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY: -240 }));
 					});
-				}
-			};
-		});
-		await openExplore(page);
-		const scroll = () =>
-			page.evaluate(() => {
-				document
-					.querySelector('canvas.map')!
-					.dispatchEvent(new WheelEvent('wheel', { clientX: 800, clientY: 480, deltaY: -240 }));
+				await scroll();
+				await waitForAttrs(page, (v) => v['data-worker-error'] === 'one failed mask');
+				await page.waitForTimeout(350);
+				expect((await attrs(page))['data-field-requested']).toBe('1');
+				await page.evaluate(async () => {
+					(window as unknown as { __explonusaMap: MapEngine }).__explonusaMap.flyHome(0);
+					await new Promise(requestAnimationFrame);
+				});
+				await scroll();
+				const recovered = await waitForAttrs(page, (v) => v['data-field-source'] === 'worker');
+				expect(recovered['data-field-requested']).toBe('2');
+				expect(recovered['data-field-accepted']).toBe('1');
+				expect(recovered['data-worker-error']).toBe('');
+				expect(errors).toEqual([]);
+			},
+		);
+	}
+
+	for (const fail of [false, true]) {
+		test(`a held mask ${fail ? 'error' : 'reply'} releases only the latest animated destination`, async ({
+			page,
+		}) => {
+			await page.emulateMedia({ reducedMotion: 'no-preference' });
+			await page.addInitScript((fail) => {
+				const sent: number[] = [];
+				window.Worker = class extends Worker {
+					override postMessage(message: {
+						type: string;
+						current: number;
+						protocol: number;
+						z: number;
+					}) {
+						if (message.type === 'masks') {
+							sent.push(message.z);
+							document.documentElement.dataset.jobs = sent.join(',');
+							if (sent.length === 1) {
+								window.addEventListener(
+									'start-job',
+									() => {
+										if (fail) {
+											this.dispatchEvent(
+												new MessageEvent('message', {
+													data: {
+														type: 'error',
+														current: message.current,
+														protocol: message.protocol,
+														message: 'superseded',
+													},
+												}),
+											);
+										} else super.postMessage(message);
+									},
+									{ once: true },
+								);
+								return;
+							}
+						}
+						super.postMessage(message);
+					}
+				};
+			}, fail);
+			await openExplore(page);
+			await page.evaluate(() => {
+				const map = (window as unknown as { __explonusaMap: MapEngine }).__explonusaMap;
+				for (const z of [12, 24, 48, 16, 32]) map.flyToCamera({ x: 715.0454, y: 637.809, z }, 500);
 			});
-		await scroll();
-		await waitForAttrs(page, (v) => v['data-worker-error'] === 'one failed mask');
-		await page.waitForTimeout(350);
-		expect((await attrs(page))['data-field-requested']).toBe('1');
-		await page.evaluate(async () => {
-			(window as unknown as { __explonusaMap: MapEngine }).__explonusaMap.flyHome(0);
-			await new Promise(requestAnimationFrame);
+			const jobs = page.locator('html');
+			await expect(jobs).toHaveAttribute('data-jobs', '12');
+			await page.evaluate(() => window.dispatchEvent(new Event('start-job')));
+			const v = await waitForAttrs(
+				page,
+				(data) => data['data-field-z'] === '32.0000' && data['data-terrain-source'] === 'local',
+			);
+			await expect(jobs).toHaveAttribute('data-jobs', '12,32');
+			expect(v['data-field-requested']).toBe('2');
+			expect(v['data-field-accepted']).toBe('1');
+			expect(v['data-worker-error']).toBe('');
 		});
-		await scroll();
-		const recovered = await waitForAttrs(page, (v) => v['data-field-source'] === 'worker');
-		expect(recovered['data-field-requested']).toBe('2');
-		expect(recovered['data-field-accepted']).toBe('1');
-		expect(recovered['data-worker-error']).toBe('');
-		expect(errors).toEqual([]);
-	});
+	}
 
 	test('equal wheel distances land on the next frame at the same off-centre anchor', async ({
 		page,

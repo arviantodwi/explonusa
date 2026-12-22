@@ -2,6 +2,7 @@ import masksSource from '../data/masks.generated.json?raw';
 
 interface RawGraph {
 	quant: number;
+	tolerance: number;
 	regions: Array<[number, number, number[], number[][]]>;
 	countries: Array<[string, number[], number[][]]>;
 	provinces: number[][];
@@ -24,6 +25,7 @@ export interface PreparedCountryPart {
 
 /** BIG-world vector graph used by the live view-space mask worker. */
 export interface MaskGraph {
+	tolerance: number;
 	regions: PreparedRegionPart[];
 	countries: PreparedCountryPart[];
 	provinces: Float32Array[];
@@ -78,5 +80,5 @@ export function loadMaskGraph(): MaskGraph {
 		};
 	});
 	const provinces = raw.provinces.map(converted);
-	return { regions, countries, provinces };
+	return { tolerance: raw.tolerance, regions, countries, provinces };
 }

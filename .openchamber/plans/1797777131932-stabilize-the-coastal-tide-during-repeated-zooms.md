@@ -4,6 +4,17 @@
 
 **Goal:** Keep the breakers attached to the same headlands while zooming. The waves should keep rolling, not flash, slide sideways or jump to a different outline. Preserve the existing island-wide effect, selection and terrain. There are two independent problems: the shader moves its noise pattern with camera zoom, and the renderer swaps shoreline masks abruptly. Rapid wheel input also queues obsolete mask work.
 
+## Steps
+
+- [x] Stabilize the zoom surf with two fixed world-space scales, leaving Fit unchanged.
+- [x] Retain paired shoreline fields and feather the registered coastline for relief and tide.
+- [x] Coalesce mask work to one running job and the latest target, preserving prefetch and retries.
+- [x] Verify the repeated zooms, coverage, selection, terrain, motion and performance checks below.
+
+**Verification, 2026-12-22:** All 74 browser tests, static checks, documentation checks and production build passed after the GPT-6.2 Sol review fixes. On WebGL 1 and 2, the live frozen-clock Badung test measured a mean absolute green change of 36.69 before and 1.60 after a 1.0003× zoom on one worker revision. The test followed bright cyan pixels with under 0.07 px displacement. Releasing the clock restored motion.
+
+Chrome 159 on an M1 Pro averaged 16.7 ms between animation frames before and after. Mean GPU time during continuous zoom rose from 7.40 to 8.18 ms at DPR 1 and from 12.47 to 13.64 ms at DPR 2. The repeated 2× steps cost 2.66 to 5.91 ms and 6.68 to 8.60 ms respectively. The normal and 380 ms delayed replays kept worker coverage and settled at the requested zoom. The 390 × 844 check used the same desktop GPU. Physical mobile GPU performance remains unverified.
+
 ## Repeatable case: Badung, Bali
 
 1. Select Badung (51.03, region 276, island 15). To locate it in this build, run `window.__explonusaMap.flyToCamera({x:715.0454,y:637.809,z:24},0)`, wait for the map, then click `(805,510)` CSS px. The selection settles at 37.604×. Watch the west coast near `(590,442)`, away from the selection wash.

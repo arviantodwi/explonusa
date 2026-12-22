@@ -6,6 +6,7 @@ import displaySource from './shaders/display.glsl?raw';
 import type { Rect, RegionHit } from './camera';
 import { intersectRects } from './big-world';
 import { ISLAND_HEIGHT, ISLAND_WIDTH, regionalTideSource, writeMembership } from './regional-tide';
+import { coastalReliefSource, coastalTideSource, fixedZoomTide } from './zoom-coast';
 
 export const MAX_BUFFER_EDGE = 3840;
 export const MAX_BUFFER_PIXELS = 3840 * 2160;
@@ -33,32 +34,34 @@ export interface ZoomReliefTerrainLayer {
 	clipGl?: Rect;
 }
 
-export interface ZoomReliefState {
-	/** Camera rect in BIG CPU top-left coordinates. */
-	viewCpu: Rect;
-	/** Camera rect in GL bottom-left coordinates for the shaders. */
-	viewGl: Rect;
-	atlasGl: Rect;
-	zoom: number;
-	factor: number;
-	fieldRevision: number;
-	terrains: ZoomReliefTerrainLayer[];
+export interface ShoreField {
+	revision: number;
+	rectGl: Rect;
+	w: number;
+	h: number;
+	z: number;
 }
 
-export interface ZoomTideFieldLayer {
-	atlasGl: Rect;
-	factor: number;
-	fieldRevision: number;
-	fieldWidth: number;
-	fieldHeight: number;
-	/** Optional world GL rect; pixels outside view ∩ clipGl are scissored out. */
-	clipGl?: Rect;
+export interface ZoomCoast {
+	home: ShoreField | null;
+	retained: ShoreField | null;
+	incoming: ShoreField | null;
+	/** Geometry only, for a strip handed to a third crop during a fade. */
+	retired: ShoreField | null;
+	arrival: number;
+}
+
+export interface ZoomReliefState {
+	viewGl: Rect;
+	zoom: number;
+	coast: ZoomCoast;
+	terrains: ZoomReliefTerrainLayer[];
 }
 
 export interface ZoomTideState extends SceneUniforms {
 	viewGl: Rect;
 	zoom: number;
-	fields: ZoomTideFieldLayer[];
+	coast: ZoomCoast;
 	oldIsland: number;
 	blend: number;
 	still: number;
@@ -122,6 +125,7 @@ export class ReliefRenderer {
 	private tide: Pipeline | null = null;
 	private zoomRelief: Pipeline | null = null;
 	private zoomTide: Pipeline | null = null;
+	private overlapTide: Pipeline | null = null;
 	private display: Pipeline | null = null;
 	private textures: {
 		overview: WebGLTexture;
@@ -138,13 +142,15 @@ export class ReliefRenderer {
 	private midRelief: WebGLTexture | null = null;
 	private midFailure: Error | null = null;
 	private midPromise: Promise<void> | null = null;
-	private workerField: {
-		revision: number;
-		w: number;
-		h: number;
-		index: WebGLTexture;
-		shore: WebGLTexture;
-	} | null = null;
+	private workerFields = new Map<
+		number,
+		{
+			w: number;
+			h: number;
+			index: WebGLTexture;
+			shore: WebGLTexture;
+		}
+	>();
 	private localTerrain: {
 		revision: number;
 		w: number;
@@ -347,6 +353,9 @@ export class ReliefRenderer {
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
 			if (gl.getError() !== gl.NO_ERROR) throw new Error('Raw RGB texture upload failed');
+		} catch (error) {
+			gl.deleteTexture(texture);
+			throw error;
 		} finally {
 			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
 		}
@@ -439,8 +448,10 @@ export class ReliefRenderer {
 
 		this.relief = this.pipeline(reliefSource, 'responsive moonlit relief');
 		this.tide = this.pipeline(regionalTideSource(tideSource, false), 'responsive moon tide');
-		this.zoomRelief = this.pipeline(zoomReliefSource, 'zoom moonlit relief');
-		this.zoomTide = this.pipeline(regionalTideSource(zoomTideSource, true), 'zoom moon tide');
+		this.zoomRelief = this.pipeline(coastalReliefSource(zoomReliefSource), 'zoom moonlit relief');
+		const zoomTide = fixedZoomTide(regionalTideSource(zoomTideSource, true));
+		this.zoomTide = this.pipeline(zoomTide, 'zoom moon tide');
+		this.overlapTide = this.pipeline(coastalTideSource(zoomTide), 'overlapping zoom tide');
 		this.display = this.pipeline(displaySource, 'display');
 
 		const makeUrl = (file: string) => `${this.assetBase}/${file}`;
@@ -498,14 +509,32 @@ export class ReliefRenderer {
 	}
 
 	/** Upload one consistent worker index/shore revision. */
-	attachField(revision: number, w: number, h: number, ids: Uint8Array, dist: Uint8Array): void {
+	attachField(
+		revision: number,
+		w: number,
+		h: number,
+		ids: Uint8Array,
+		dist: Uint8Array,
+		retain: number,
+	): void {
+		this.retainField(retain);
 		const index = this.uploadRawRGB(ids, w, h, true);
-		const shore = this.uploadRawRGB(dist, w, h, false);
-		if (this.workerField) {
-			this.gl.deleteTexture(this.workerField.index);
-			this.gl.deleteTexture(this.workerField.shore);
+		try {
+			const shore = this.uploadRawRGB(dist, w, h, false);
+			this.workerFields.set(revision, { w, h, index, shore });
+		} catch (error) {
+			this.gl.deleteTexture(index);
+			throw error;
 		}
-		this.workerField = { revision, w, h, index, shore };
+	}
+
+	retainField(revision: number): void {
+		for (const [id, field] of this.workerFields) {
+			if (id === revision) continue;
+			this.gl.deleteTexture(field.index);
+			this.gl.deleteTexture(field.shore);
+			this.workerFields.delete(id);
+		}
 	}
 
 	/** Upload a streamed local DEM heightmap (row 0 north). */
@@ -701,21 +730,24 @@ export class ReliefRenderer {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
 
-	private fieldTextures(revision: number): {
-		index: WebGLTexture;
-		shore: WebGLTexture;
-		w: number;
-		h: number;
-	} | null {
-		if (this.workerField && this.workerField.revision === revision) {
-			return {
-				index: this.workerField.index,
-				shore: this.workerField.shore,
-				w: this.workerField.w,
-				h: this.workerField.h,
-			};
-		}
-		return null;
+	private bindCoast(u: Pipeline['uniforms'], coast: ZoomCoast): void {
+		if (!this.textures) return;
+		const fallback = this.textures.boundaries;
+		const { incoming, retained, retired } = coast;
+		this.gl.uniform3f(u.fieldZooms, incoming?.z ?? 0, retained?.z ?? 0, retired?.z ?? 0);
+		if (retired) this.uniform4f(u, 'retiredRect', ...retired.rectGl);
+		this.uniform1f(u, 'arrival', coast.arrival);
+		const bind = (prefix: string, unit: number, field: ShoreField | null) => {
+			// Only relief needs both shore textures simultaneously.
+			if (u[`${prefix}Shore`]) {
+				const textures = field && this.workerFields.get(field.revision);
+				this.bindTexture(unit, textures?.shore ?? fallback);
+				this.uniform1i(u, `${prefix}Shore`, unit);
+			}
+			if (field) this.uniform4f(u, `${prefix}Rect`, ...field.rectGl);
+		};
+		bind('old', 6, coast.retained);
+		bind('new', 7, coast.incoming);
 	}
 
 	renderZoomRelief(state: ZoomReliefState): void {
@@ -729,20 +761,17 @@ export class ReliefRenderer {
 			return;
 		}
 		const gl = this.gl;
-		const field = this.fieldTextures(state.fieldRevision);
-		const shore = field ? field.shore : this.textures.boundaries;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.content.framebuffer);
 		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.zoomRelief);
 		this.bindTexture(0, this.textures.overview);
 		this.bindTexture(1, this.textures.coverage);
 		this.bindTexture(2, this.textures.wings);
-		this.bindTexture(3, shore);
 		this.bindTexture(5, this.verticalContext ?? this.textures.wings);
+		this.bindCoast(u, state.coast);
 		this.uniform1i(u, 'overview', 0);
 		this.uniform1i(u, 'coverage', 1);
 		this.uniform1i(u, 'wings', 2);
-		this.uniform1i(u, 'shore', 3);
 		this.uniform1i(u, 'caps', 5);
 		this.uniform2f(u, 'resolution', this.targetWidth, this.targetHeight);
 		this.uniform1f(u, 'context', 1);
@@ -750,9 +779,7 @@ export class ReliefRenderer {
 		this.uniform1f(u, 'azimuth', 155.77);
 		this.uniform1f(u, 'detail', 1.1);
 		this.uniform4f(u, 'view', ...state.viewGl);
-		this.uniform4f(u, 'atlas', ...state.atlasGl);
 		this.uniform1f(u, 'zoom', state.zoom);
-		this.uniform1f(u, 'factor', state.factor);
 		gl.disable(gl.SCISSOR_TEST);
 		for (const layer of state.terrains) {
 			const scissor = this.scissorForClip(state.viewGl, layer.clipGl);
@@ -772,13 +799,18 @@ export class ReliefRenderer {
 			this.uniform4f(u, 'crop', ...layer.cropGl);
 			this.uniform1f(u, 'step', layer.step);
 			this.uniform1f(u, 'definition', layer.definition);
-			if (scissor) {
+			if (scissor && layer.clipGl) {
+				this.uniform4f(u, 'validTerrain', ...layer.clipGl);
+				gl.enable(gl.BLEND);
+				gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
 				gl.enable(gl.SCISSOR_TEST);
 				gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
 			} else {
+				this.uniform4f(u, 'validTerrain', 0, 0, 0, 0);
 				gl.disable(gl.SCISSOR_TEST);
 			}
 			this.drawTriangle();
+			if (scissor) gl.disable(gl.BLEND);
 		}
 		gl.disable(gl.SCISSOR_TEST);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -843,6 +875,7 @@ export class ReliefRenderer {
 			!this.content ||
 			!this.scene ||
 			!this.zoomTide ||
+			!this.overlapTide ||
 			!this.targetWidth ||
 			!this.targetHeight
 		) {
@@ -852,7 +885,12 @@ export class ReliefRenderer {
 		const priorTexture = state.usePrior && this.prior ? this.prior.texture : this.content.texture;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.framebuffer);
 		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
-		const u = this.use(this.zoomTide);
+		const { home, retained, incoming } = state.coast;
+		// Without a selection or hover, one draw resolves the entire base.
+		const layers =
+			state.region || state.oldRegion ? [home, retained, incoming] : [incoming ?? retained ?? home];
+		const overlap = layers.filter(Boolean).length > 1;
+		const u = this.use(overlap ? this.overlapTide : this.zoomTide);
 		this.bindMembership(u, state);
 		this.bindTexture(0, this.content.texture);
 		this.bindTexture(3, priorTexture);
@@ -872,21 +910,30 @@ export class ReliefRenderer {
 		this.uniform1f(u, 'blend', state.blend);
 		this.uniform1f(u, 'still', state.still);
 		gl.disable(gl.SCISSOR_TEST);
-		for (const layer of state.fields) {
-			const field = this.fieldTextures(layer.fieldRevision);
-			const index = field ? field.index : this.textures.index;
-			const shore = field ? field.shore : this.textures.boundaries;
-			const fieldW = field ? field.w : layer.fieldWidth;
-			const fieldH = field ? field.h : layer.fieldHeight;
-			this.bindTexture(1, index);
-			this.bindTexture(2, shore);
+		if (overlap) this.bindCoast(u, state.coast);
+		// The relief and its prior resolve are identical for every layer. Only
+		// the tide contribution changes. Draw from coarse to fine, skipping
+		// fully covered fragments in the shader before any surf evaluation.
+		let first = true;
+		for (const [slot, layer] of layers.entries()) {
+			if (!layer) continue;
+			const field = this.workerFields.get(layer.revision);
+			if (!first) {
+				gl.enable(gl.BLEND);
+				gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+			}
+			this.bindTexture(1, field?.index ?? this.textures.index);
+			this.bindTexture(2, field?.shore ?? this.textures.boundaries);
 			this.uniform1i(u, 'index', 1);
 			this.uniform1i(u, 'shore', 2);
-			this.uniform4f(u, 'atlas', ...layer.atlasGl);
-			this.uniform1f(u, 'factor', layer.factor);
-			this.uniform2f(u, 'size', fieldW, fieldH);
-			this.drawTideLayer(u, state, layer.clipGl);
+			this.uniform1f(u, 'layer', slot);
+			this.uniform4f(u, 'atlas', ...layer.rectGl);
+			this.uniform1f(u, 'factor', state.zoom / layer.z);
+			this.uniform2f(u, 'size', layer.w, layer.h);
+			this.drawTideLayer(u, state, overlap && field ? layer.rectGl : undefined);
+			first = false;
 		}
+		gl.disable(gl.BLEND);
 		gl.disable(gl.SCISSOR_TEST);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
@@ -915,7 +962,8 @@ export class ReliefRenderer {
 		if (!this.textures || !this.pickFramebuffer || !this.indexReadbackOk) {
 			return { ok: false, hit: null };
 		}
-		const field = this.fieldTextures(fieldRevision);
+		const field = this.workerFields.get(fieldRevision);
+		if (fieldRevision && !field) return { ok: false, hit: null };
 		const texture = field ? field.index : this.textures.index;
 		const width = field ? field.w : 3840;
 		const height = field ? field.h : 2304;
@@ -990,10 +1038,7 @@ export class ReliefRenderer {
 		this.deleteTarget(this.content);
 		this.deleteTarget(this.scene);
 		this.deleteTarget(this.prior);
-		if (this.workerField) {
-			gl.deleteTexture(this.workerField.index);
-			gl.deleteTexture(this.workerField.shore);
-		}
+		this.retainField(0);
 		if (this.localTerrain) gl.deleteTexture(this.localTerrain.texture);
 		if (this.midRelief) gl.deleteTexture(this.midRelief);
 		if (this.verticalContext) gl.deleteTexture(this.verticalContext);
@@ -1001,12 +1046,18 @@ export class ReliefRenderer {
 		if (this.textures) {
 			Object.values(this.textures).forEach((texture) => gl.deleteTexture(texture));
 		}
-		[this.relief, this.tide, this.zoomRelief, this.zoomTide, this.display].forEach((pipeline) => {
+		[
+			this.relief,
+			this.tide,
+			this.zoomRelief,
+			this.zoomTide,
+			this.overlapTide,
+			this.display,
+		].forEach((pipeline) => {
 			if (pipeline) gl.deleteProgram(pipeline.program);
 		});
 		if (this.vertexBuffer) gl.deleteBuffer(this.vertexBuffer);
 		this.textures = null;
-		this.workerField = null;
 		this.localTerrain = null;
 		this.midRelief = null;
 		this.verticalContext = null;
