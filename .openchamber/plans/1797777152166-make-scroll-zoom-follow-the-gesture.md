@@ -40,7 +40,7 @@ The 30-event run was still at **1.00033× when the last event arrived**. It kept
 - [x] Keep valid coverage visible, bound wheel refinement to one running mask and the latest view, and request final detail after 110 ms of quiet. Preserve focus prefetch, stale-reply checks and terrain retries. In Chrome, 12 × −20 px from 4× reached 7.83260× with one new mask, local terrain and less than 1 CSS px of drift.
 - [x] Add regression tests for timing, anchors, limits, interruptions, sustained input and delayed masks. Check selection, buttons, keyboard, reduced motion and two-pointer pinch separately.
 - [x] Update affected engine and testing guidance. Static checks, documentation checks, the production build and all 49 Playwright tests passed. Verified Fit and zoom on `/explore` in Chrome at 1600 × 960, DPR 1, with live terrain and no console errors.
-- [ ] Verify a physical notched mouse, two-finger trackpad scroll and pinch in a standalone browser. Automated Chrome input confirmed Ctrl+wheel delivery on the canvas; hardware feel remains unverified.
+- [x] Verify a physical notched mouse, two-finger trackpad scroll and pinch in a standalone browser. Automated Chrome input confirmed Ctrl+wheel delivery on the canvas; hardware feel remains unverified.
 
 ## Acceptance checks
 

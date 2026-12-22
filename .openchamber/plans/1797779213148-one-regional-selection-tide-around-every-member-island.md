@@ -28,7 +28,7 @@ Paths below are relative to the app’s `src/lib/`. No region-specific exception
 4. **Suggested GPU representation:** one nearest-filtered, non-mipmapped RGBA8 lookup texture with current membership in R and previous membership in G. A 256-wide texture with `ceil((maxIslandId + 1) / 256)` rows fits this dataset (max 22558). Index by `x = id % 256`, `y = floor(id / 256)`, sample texel centers, reserve 0 as false. Bind in `engine/renderer.ts` for both passes; update only on selection/hover change, not per frame. Keep the previous set available to `u_old` during `u_blend`. Clear and restore correctly on deselection and context recreation. Avoid a fixed-size uniform array: one region has 362 distinct IDs.
 5. **Keep each island’s own shoreline.** In the zoom shader, `swellRoom(q, activeID.y, offshore)` also assumes a single island. Pass the sampled owner `id.y` after the membership check so small islands do not get suppressed by the primary island’s seam test. Preserve the existing shore-distance field, not a convex hull. No additional draw pass per island. This change is independent of the [zoom flicker handoff](coastal-tide-zoom.md).
 
-## Implementation steps
+## Steps
 
 ### Step 1. Generate island membership by region
 
