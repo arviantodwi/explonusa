@@ -1,4 +1,4 @@
-<!-- last verified: 2026-12-21 -->
+<!-- last verified: 2026-12-22 -->
 
 # Testing and verification
 
@@ -46,7 +46,7 @@ Never use the built-in browser in Pencil / Pen.dev (the Pen app, exposed through
 | `pnpm check`                            | Vite+ `vp check`: Oxfmt format check, Oxlint lint, tsrs type check. `vite.config.ts` enables type-aware lint and type check. Generated JSON under `src/lib/data/*.generated.json`, `.openchamber/**` plan files, build output and test output are ignored by Oxfmt. |
 | `pnpm check:docs`                       | Validate documentation routing, stamps, links and file references.                                                                                                                                                                                                  |
 | `pnpm build`                            | `vp build`: SvelteKit + adapter-static production build into `build/`.                                                                                                                                                                                              |
-| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 55 Chromium tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                      |
+| `pnpm test:e2e`                         | `playwright test`: uses the development server and runs 65 tests serially with a 120 s per-test timeout (individual fixture/parity tests allow more).                                                                                                               |
 | `pnpm exec vp check --fix`              | Local formatting/lint autofix before a final `pnpm check`.                                                                                                                                                                                                          |
 | `pnpm exec playwright install chromium` | Install/update the Playwright browser if the cache is empty. Chromium 1260 / Chrome for Testing 161.0.8219.4 is installed on this host.                                                                                                                             |
 
@@ -62,7 +62,7 @@ Check [server ownership](architecture.md#development-server-management) first. O
 - **Dev-only hooks:** `ExploreMap.svelte` exposes `window.__explonusaMap` and `window.__explonusaTileCache` (`disable()`, `disablePrefetch()`, `setBudget(mb)`, `stats()`) only when `import.meta.env.DEV` for Playwright camera/cache control and direct API assertions. Live state is read from `data-*` attributes on `main.explore`: camera, home scale, zoom mode, definition, field source/z/revision/rect, terrain source/z/step, accepted/requested/stale counts, worker rejected/restart counts, mid status, reduced motion, still time, resolve, prior activity and worker/terrain errors. Production builds do not expose the window hooks or test fixtures.
 - **Check caveat:** `.openchamber/**` (including user plan markdown under `.openchamber/plans/*.md`) is excluded from Oxfmt in `vite.config.ts` so `pnpm check` stays green without reformatting user plan files.
 
-## Test files (55 tests)
+## Test files (65 tests)
 
 ### `e2e/smoke.spec.ts` (1 test)
 
@@ -77,6 +77,21 @@ All use the 1600x960 q4UL7 contract and stubbed Terrarium network:
 3. **`hovering and picking a region drives the veil and readout, then fit resets it`** moves to `(600,390)` (Sintang id 319), checks hover readout/opacity and `500 km`; clicks, expects the new approved zoom-focus `50 km` ruler and enabled Zoom out; Fit restores `500 km`, disabled Zoom out and hidden readout.
 4. **`zoom controls zoom in, update the scale bar, and zoom back out`** checks `500 km` -> `250 km` -> `500 km` and Zoom out state.
 5. **`Explore with AI answers locally and opens the matching guide`** submits `dive spots`, expects guide heading + CTA.
+
+### `e2e/regional-tide.spec.ts` (10 tests)
+
+1. Rebuild island sets independently from all mask parts and the Fit index, compare all 514 regions and check the current and previous membership channels.
+2. Hover Bulungan island 232 at Fit and verify its offshore pixel also lights when selecting another member.
+3. Interrupt an animated flight with immediate focus on the same bounds and check the camera on the following frame.
+4. Compare Sula's ten offshore samples with the unselected map and Taliabu. Check search, hover, switching parts, fresh clicks at 64x, repeat-click refit, ocean click and Fit.
+5. At 44x compare shared Bali surf, separate Klungkung and Badung islands and the blue wash in each region.
+6. Use a controlled clock in normal motion to reverse and clear a Klungkung to Badung transition after one frame and clear a partial blend.
+7. Count WebGL draws at Fit and zoom with reduced motion. Selection and clear must repaint; settled selection must stop drawing.
+8. At Fit force WebGL context loss, restore the selection and check that reset clears the surf.
+9. In WebGL 1 delay startup and restoration image decodes, lose the context twice, then release both stale decodes. Check readiness, surf, clearing and GL errors.
+10. Repeat the overlapping loss and restoration test in WebGL 2.
+
+The browser tests use 1600x960 DPR1 and stubbed terrain. The focus interruption and crossfade tests run with normal motion. The zoom QA fixture below uses the original design sources, so use the live framebuffer tests for regional membership changes.
 
 ### `e2e/responsive.spec.ts` (9 tests)
 

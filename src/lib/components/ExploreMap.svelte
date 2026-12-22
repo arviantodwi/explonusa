@@ -77,6 +77,7 @@
 			onSelect: (hit) => discovery.onMapSelect(hit),
 			onView: (view) => discovery.onView(view),
 			onReady: () => discovery.onReady(),
+			onContextLost: () => discovery.onContextLost(),
 			onError: (error) => discovery.onError(error),
 		});
 		engine = map;

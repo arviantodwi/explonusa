@@ -160,6 +160,11 @@ class DiscoveryState {
 		this.mapError = null;
 	}
 
+	onContextLost(): void {
+		this.mapReady = false;
+		this.mapError = null;
+	}
+
 	onError(error: Error): void {
 		this.mapError = error.message;
 		this.mapReady = false;
@@ -224,6 +229,8 @@ class DiscoveryState {
 
 	clearSelection(): void {
 		this.applySelected(null);
+		this.hovered = null;
+		this.engine?.clearHover();
 		this.townIndex = -1;
 	}
 
@@ -234,10 +241,7 @@ class DiscoveryState {
 
 	fitIndonesia(): void {
 		this.closePanelState();
-		this.townIndex = -1;
-		this.hovered = null;
-		this.applySelected(null);
-		this.engine?.clearHover();
+		this.clearSelection();
 		this.engine?.flyHome(740);
 	}
 
@@ -250,36 +254,19 @@ class DiscoveryState {
 	}
 
 	onMapSelect(hit: RegionHit | null): void {
+		const region = hit && regionById.get(hit.regionId);
+		if (!region) {
+			this.closePanelState();
+			this.clearSelection();
+			return;
+		}
+		this.selectRegion(region, { island: hit.island, ms: 560 });
+	}
+
+	selectRegion(region: Region, options: { island?: number; ms?: number } = {}): void {
 		this.closePanelState();
 		this.townIndex = -1;
-		if (!hit) {
-			if (this.selected) this.applySelected(null);
-			return;
-		}
-		if (this.selected && this.selected.regionId === hit.regionId) {
-			this.applySelected(null);
-			return;
-		}
-		this.applySelected({ regionId: hit.regionId, island: hit.island });
-		const region = regionById.get(hit.regionId);
-		if (region) this.flyToRegion(region, 560);
-	}
-
-	flyToRegion(region: Region, ms = 620, island?: number): void {
-		this.applySelected({ regionId: region.id, island: island ?? region.island });
-		this.engine?.focusBounds(region.bbox, {
-			inset: this.focusInset(),
-			ms,
-			padding: 28,
-		});
-	}
-
-	selectRegion(region: Region, options: { closePanel?: boolean; ms?: number } = {}): void {
-		if (options.closePanel ?? true) this.closePanelState();
-		this.townIndex = -1;
-		this.selected = { regionId: region.id, island: region.island };
-		this.engine?.setSelected(this.selected);
-		if (options.closePanel ?? true) this.sequence = [];
+		this.applySelected({ regionId: region.id, island: options.island ?? region.island });
 		this.engine?.focusBounds(region.bbox, {
 			inset: this.focusInset(),
 			ms: options.ms ?? 620,
@@ -485,18 +472,7 @@ class DiscoveryState {
 				);
 			})
 			.sort((a, b) => b.shortName.length - a.shortName.length)[0];
-		if (region) {
-			this.closePanelState();
-			this.townIndex = -1;
-			this.selected = { regionId: region.id, island: region.island };
-			this.engine?.setSelected(this.selected);
-			this.engine?.focusBounds(region.bbox, {
-				inset: this.focusInset(),
-				ms: 620,
-				padding: 28,
-			});
-			return;
-		}
+		if (region) return this.selectRegion(region);
 
 		this.mode = 'unmatched';
 		this.guideKey = null;

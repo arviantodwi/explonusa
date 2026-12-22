@@ -1,4 +1,4 @@
-<!-- last verified: 2026-12-21 -->
+<!-- last verified: 2026-12-22 -->
 
 # Architecture
 
@@ -86,17 +86,17 @@ Popovers use Bits UI `Popover` in `MapTools`, `MapPosition` and `CreditsButton`.
 
 Use the single `discovery` instance of `DiscoveryState` in `src/lib/state/discovery.svelte.ts`. Keep map state out of panels. Sync selection through `setSelected` and receive hover changes through `onHover`. Keep assistant responses local to `DiscoveryState.ask()`; never send prompts to a network service.
 
-- Engine link: `setEngine(engine | null)`, callbacks `onView`, `onHover`, `onReady`, `onError`. `mapView` mirrors the latest `MapView`; `mapReady` and `mapError` drive the loading/error UI.
+- Engine link: `setEngine(engine | null)`, callbacks `onView`, `onHover`, `onReady`, `onContextLost`, `onError`. `mapView` mirrors the latest `MapView`; `mapReady` and `mapError` drive the loading/error UI. Context loss returns the map to its loading state until the restored renderer draws.
 - Map state: `hovered`, `selected`, `activeHit` (selected or hovered), `activeReadout` (town name/type or region short name/type/code), `project(x, y)`.
 - Search state: `searchQuery` (runes) drives the combobox results from `src/lib/data/search.ts`.
 - Panel state: `mode` (`'' | 'guide' | 'detail' | 'saved' | 'trips' | 'unmatched'`), `guideKey`, `currentPlace`, `sequence`, `highlightedStop`, `priorPage`, `priorGuideKey`, helpers `currentGuide` and `detailPlace`.
-- Actions: `onMapSelect`, `selectRegion`, `flyToRegion`, `showGuide`, `showDetail`, `detailBack`, `library`, `visitTown`, `fitIndonesia`, `dismiss`, `clearSelection`, `escape`, `surprise`, `ask`, `activateSearchResult`, `toggleSaved`, `addTrip`, `removeTrip`, `toggleTrip`, `toggleLayer`, `highlightStop`, `zoomBy`, `panByViewport`, `notify`, `requestAskFocus`, `requestSearchFocus`.
+- Actions: `onMapSelect`, `selectRegion`, `showGuide`, `showDetail`, `detailBack`, `library`, `visitTown`, `fitIndonesia`, `dismiss`, `clearSelection`, `escape`, `surprise`, `ask`, `activateSearchResult`, `toggleSaved`, `addTrip`, `removeTrip`, `toggleTrip`, `toggleLayer`, `highlightStop`, `zoomBy`, `panByViewport`, `notify`, `requestAskFocus`, `requestSearchFocus`.
 - Persistence: localStorage keys `explonusa.saved` (place index array) and `explonusa.trips` (guide key array). Invalid values are filtered on load; storage failures are ignored.
 - Focus inset: `focusInset()` returns pixel insets based on viewport and whether a panel is open. Desktop side panel shifts the map target right of the panel using the clamped side inset (32..64 px); mobile bottom sheet insets the bottom; mobile no-panel leaves room for the dock and position chip. Engine focus math uses the responsive pixel scale `s * z`; with `MAX_ZOOM = 160`, region/place focus flights can reach deep zooms (for example Sintang focus is about 12.6x at Full HD).
 
 ### Interaction flows
 
-- **Map click:** engine picks via the current view-space field index (home fallback while refining) or CPU geometry fallback. `onMapSelect` closes any panel, clears a town readout, toggles selection if the same region is clicked again, otherwise selects the picked region/island and flies to its bbox.
+- **Map click:** the engine picks via the current field index (home index while refining) or CPU geometry fallback. `onMapSelect` passes the picked island to `selectRegion`, which closes any panel, clears the town readout and frames the whole region with the current insets and 28 px padding. Clicking any part again keeps the selection and restores a displaced view. `focusBounds` skips a matching camera or repeated animated destination. An immediate command (`ms <= 0` or reduced motion) lands even if a flight already targets those bounds. Ocean clicks, explicit clear and Fit clear both selection and hover.
 - **Search:** curated results first (Bali, matching guides, towns, places), then ranked regions over the 514-name set. Selecting Bali opens `showGuide('bali')`; selecting a region calls `selectRegion` (focus/zoom/readout); selecting a place opens detail; selecting a town visits it.
 - **Guide:** `showGuide` sets the sequence and panel header. Bali-only guides (`bali`, `quick`, `quiet`) select Tabanan (id 275) and fit the guide stop bbox with a 1120 ms flight. Other guides clear selection and fly home in 750 ms. Rows open detail while keeping the guide as the back target.
 - **Detail:** selects the place's region, fits the place point at zoom 8 (photo places) or 6.5 (landmarks), opens a 790 ms flight, and renders photo, kicker, note, Save and a similar-guide button.

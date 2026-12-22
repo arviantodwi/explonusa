@@ -1,4 +1,4 @@
-<!-- last verified: 2026-12-21 -->
+<!-- last verified: 2026-12-22 -->
 
 # Geography and region data
 
@@ -35,9 +35,9 @@ screenY = Hcss / 2 + (worldY - 480) * s
 
 ## Generator
 
-Change `scripts/generate-geography.mjs` and regenerate `regions.generated.json`, `geometry.generated.json` and `masks.generated.json` in `src/lib/data/`. Never hand-edit these outputs or renumber the region IDs. The index texture and prototype `names[]` define IDs 1..514 independently of SVG path order.
+Change `scripts/generate-geography.mjs` and regenerate `regions.generated.json`, `geometry.generated.json`, `masks.generated.json` and `islands.generated.json` in `src/lib/data/`. Never hand-edit these outputs or renumber the region IDs. The index texture and prototype `names[]` define IDs 1..514 independently of SVG path order.
 
-Use the approved, read-only design sources. Adjust the input paths below to their local location. To check the generator without replacing tracked outputs, pass a temporary directory to `--out` and compare the three files with `src/lib/data/`.
+Use the approved, read-only design sources. Adjust the input paths below to their local location. To check the generator without replacing tracked outputs, pass a temporary directory to `--out` and compare all four files with `src/lib/data/`.
 
 ```sh
 node scripts/generate-geography.mjs \
@@ -59,6 +59,7 @@ Options: `--out` defaults to `src/lib/data`; `--tolerance` defaults to `0.35` wo
 6. Scans every index-texture pixel to count island ids per region and stores the dominant island and its pixel count as `island` and `islandPixels`.
 7. Simplifies each ring with Ramer-Douglas-Peucker at 0.35 world px tolerance, preserves small islands as at least a triangle, quantizes to 0.1 world px (`quant: 10`, integer coordinates), drops duplicate/empty rings, and writes the compact q4 JSON files. Oxfmt ignores these generated JSON files.
 8. Parses all `<path>` elements again for the zoom mask graph in BIG coordinates: 514 `region-*` paths (closed, grouped into outer/hole parts and assigned exact island ids from the approved index texture), 7 `country-*` paths (closed parts) and 38 `border-*` province paths (open polylines, no closing chord). Region/country paths are flattened to 0.01 BIG px and simplified to 0.02 BIG px. It asserts 514 mapped regions, 7 country codes and 38 province ids before writing `masks.generated.json`. Latest run: 22,658 region parts, 154 country parts, 38 province paths / 41 polylines, 494,494 points, 23,439 rings, 8,372 island fallbacks, 1,770 unresolved dominant-island fallbacks (sub-pixel islets).
+9. Combines the final mask parts with every direct land `(region, island)` pair counted in step 6. Writes the sorted, distinct positive island IDs per region to `islands.generated.json`. Generation fails if any region has no worker mask islands. Ocean pixels never add members.
 
 ## Mapping verification (the dossier's flagged assumption)
 
@@ -122,6 +123,12 @@ Shape: `{ quant: 10, frame: [1600, 960], regions: { "<id>": number[][][] } }`. E
 
 Shape: `{ version: 1, world: { left: 0, top: -64.8, width: 1920, height: 1152 }, georeference, quant: 1000, tolerance: 0.02, regions, countries, provinces }`. `regions` entries are `[regionId, islandId, outerFlatCoords, holesFlatCoords[]]`; `countries` entries are `[code, outer, holes]`; `provinces` are flat open polylines. Flat coordinates are integer `x*1000, y*1000` in BIG top-left world units. The worker converts them back to Float32 once and uses them for view-space rasterization and distance/border seeds. This is the only generated file containing all 514 region paths, 7 country paths and 38 province border paths at deep-zoom resolution.
 
+### `src/lib/data/islands.generated.json` (22,882 bytes)
+
+`byRegion[id]` contains every island assigned to the region in either the worker graph or the Fit index. The Fit raster adds 24 land owners across 18 regions, including Bulungan islands 232 and 238. Some small parts use a different ID in the worker because of the generation fallbacks. Slot 0 is empty.
+
+The combined lookup has 226 multi-island regions out of 514, with up to 363 members (Raja Ampat) and `maxIslandId` 22688. A shared island appears in each applicable list. For example, Klungkung and Badung both include Bali (15), while their detached islands remain separate. The renderer loads this lookup at Fit without parsing the worker graph.
+
 ### `src/lib/data/regions.ts`
 
 Typed accessors and helpers:
@@ -149,6 +156,6 @@ Edit `src/lib/data/places.ts` directly for places, guides, towns, pins, island l
 - The compact q4 geometry is simplified for CPU picking (0.35 world px tolerance). Pixel-exact picking uses the GPU field index (worker or home fallback); the CPU fallback can differ by roughly a pixel at coastlines.
 - Wing context outside the 1600x960 atlas is visual only (Natural Earth/Mapzen context from `u_wings`); it never produces a region id. For aspect <= 5/3, the extra vertical area shows analytic ocean (or tall-viewport caps when the approved relief shader's `u_caps` branch is active), not selectable land geography.
 - The worker mask graph is a 0.02 BIG-px simplified extraction of the approved SVG (0.01 BIG-px curve flattening, 0.001 BIG quantisation) with tiny-island stamps and crack closing; it is not the raw SVG. Tiny sub-pixel islets that fall outside approved-index pixels can inherit the dominant island id.
-- `island` in region metadata is the dominant island by pixel count, not an exhaustive list. Pointer picks pass the exact per-pixel island id; search and library selections use the dominant island, so tide on a multi-island region can cover its main island rather than every outlying islet.
+- `island` in region metadata is the dominant island by pixel count. It supplies the hit for selections without a pointer. GPU picks preserve the exact per-pixel island. Both use `byRegion` for [regional surf](engine.md#regional-tide).
 - The approved SVG is display-smoothed ("indicative display boundaries, not a legal survey"); no legal boundary claim is made.
 - The source SVG and prototype HTML are never copied into the project or build output. Only derived JSON, textures, shaders and photos are shipped.

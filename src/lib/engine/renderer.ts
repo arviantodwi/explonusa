@@ -5,6 +5,7 @@ import zoomTideSource from './shaders/indonesia-big-2026-zoom-tide.glsl?raw';
 import displaySource from './shaders/display.glsl?raw';
 import type { Rect, RegionHit } from './camera';
 import { intersectRects } from './big-world';
+import { ISLAND_HEIGHT, ISLAND_WIDTH, regionalTideSource, writeMembership } from './regional-tide';
 
 export const MAX_BUFFER_EDGE = 3840;
 export const MAX_BUFFER_PIXELS = 3840 * 2160;
@@ -13,6 +14,7 @@ const VERTEX_SOURCE = 'attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1
 
 export interface SceneUniforms {
 	region: number;
+	oldRegion: number;
 	island: number;
 	reveal: number;
 	amount: number;
@@ -53,19 +55,11 @@ export interface ZoomTideFieldLayer {
 	clipGl?: Rect;
 }
 
-export interface ZoomTideState {
+export interface ZoomTideState extends SceneUniforms {
 	viewGl: Rect;
 	zoom: number;
 	fields: ZoomTideFieldLayer[];
-	time: number;
-	mouseX: number;
-	mouseY: number;
-	region: number;
-	island: number;
-	oldRegion: number;
 	oldIsland: number;
-	reveal: number;
-	amount: number;
 	blend: number;
 	still: number;
 	priorViewGl: Rect;
@@ -135,7 +129,11 @@ export class ReliefRenderer {
 		index: WebGLTexture;
 		boundaries: WebGLTexture;
 		wings: WebGLTexture;
+		members: WebGLTexture;
 	} | null = null;
+	private membership = new Uint8Array(ISLAND_WIDTH * ISLAND_HEIGHT * 4);
+	private memberRegion = 0;
+	private previousMemberRegion = 0;
 	private verticalContext: WebGLTexture | null = null;
 	private midRelief: WebGLTexture | null = null;
 	private midFailure: Error | null = null;
@@ -161,7 +159,7 @@ export class ReliefRenderer {
 	private pickFramebuffer: WebGLFramebuffer | null = null;
 	private pickPixel = new Uint8Array(4);
 	private indexReadbackOk = true;
-	private disposed = false;
+	private readonly requests = new AbortController();
 	private passDirty = true;
 
 	private constructor(
@@ -185,7 +183,8 @@ export class ReliefRenderer {
 		this.maxFieldEdge = Math.max(240, Math.min(2640, maxTexture));
 	}
 
-	static async create(canvas: HTMLCanvasElement, assetBase: string): Promise<ReliefRenderer> {
+	// Publish the instance before loading so context loss can cancel this exact attempt.
+	static create(canvas: HTMLCanvasElement, assetBase: string): ReliefRenderer {
 		const attrs: WebGLContextAttributes = {
 			alpha: false,
 			depth: false,
@@ -217,9 +216,11 @@ export class ReliefRenderer {
 			? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL))
 			: String(gl.getParameter(gl.RENDERER));
 		const isSoftware = /swiftshader|llvmpipe|software/i.test(rendererName);
-		const renderer = new ReliefRenderer(canvas, gl, isWebGL2, isSoftware, assetBase);
-		await renderer.initialise();
-		return renderer;
+		return new ReliefRenderer(canvas, gl, isWebGL2, isSoftware, assetBase);
+	}
+
+	isContextLost(): boolean {
+		return this.gl.isContextLost();
 	}
 
 	private compile(type: number, source: string, label: string): WebGLShader {
@@ -268,7 +269,8 @@ export class ReliefRenderer {
 
 	private async loadTexture(url: string, mipmap: boolean): Promise<WebGLTexture> {
 		const gl = this.gl;
-		const response = await fetch(url);
+		const { signal } = this.requests;
+		const response = await fetch(url, { signal });
 		if (!response.ok) throw new Error(`Texture request failed (${response.status}): ${url}`);
 		const blob = await response.blob();
 		let source: TexImageSource;
@@ -295,9 +297,11 @@ export class ReliefRenderer {
 			imageUploaded = true;
 		}
 
-		const texture = gl.createTexture();
-		if (!texture) throw new Error('Could not create texture');
 		try {
+			// Image decoding can outlive a lost context, even with an aborted fetch.
+			signal.throwIfAborted();
+			const texture = gl.createTexture();
+			if (!texture) throw new Error('Could not create texture');
 			gl.activeTexture(gl.TEXTURE0);
 			gl.bindTexture(gl.TEXTURE_2D, texture);
 			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, imageUploaded);
@@ -316,12 +320,12 @@ export class ReliefRenderer {
 				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 			}
 			if (gl.getError() !== gl.NO_ERROR) throw new Error(`Uploading texture failed: ${url}`);
+			return texture;
 		} finally {
-			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+			if (!signal.aborted) gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 			if (bitmap) bitmap.close();
 			if (objectUrl) URL.revokeObjectURL(objectUrl);
 		}
-		return texture;
 	}
 
 	private uploadRawRGB(data: Uint8Array, w: number, h: number, nearest: boolean): WebGLTexture {
@@ -347,6 +351,51 @@ export class ReliefRenderer {
 			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
 		}
 		return texture;
+	}
+
+	private createMembershipTexture(): WebGLTexture {
+		const gl = this.gl;
+		const texture = gl.createTexture();
+		if (!texture) throw new Error('Could not create island membership texture');
+		this.bindTexture(4, texture);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.RGBA,
+			ISLAND_WIDTH,
+			ISLAND_HEIGHT,
+			0,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			null,
+		);
+		return texture;
+	}
+
+	private bindMembership(u: Pipeline['uniforms'], { region, oldRegion }: SceneUniforms): void {
+		if (!this.textures) return;
+		this.bindTexture(4, this.textures.members);
+		this.uniform1i(u, 'members', 4);
+		if (this.memberRegion === region && this.previousMemberRegion === oldRegion) return;
+		writeMembership(this.membership, region, oldRegion);
+		const gl = this.gl;
+		gl.texSubImage2D(
+			gl.TEXTURE_2D,
+			0,
+			0,
+			0,
+			ISLAND_WIDTH,
+			ISLAND_HEIGHT,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			this.membership,
+		);
+		this.memberRegion = region;
+		this.previousMemberRegion = oldRegion;
 	}
 
 	private createTarget(width: number, height: number): Target {
@@ -378,7 +427,7 @@ export class ReliefRenderer {
 		this.gl.deleteFramebuffer(target.framebuffer);
 	}
 
-	private async initialise(): Promise<void> {
+	async initialise(): Promise<void> {
 		const gl = this.gl;
 		this.vertexBuffer = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
@@ -389,9 +438,9 @@ export class ReliefRenderer {
 		gl.disable(gl.BLEND);
 
 		this.relief = this.pipeline(reliefSource, 'responsive moonlit relief');
-		this.tide = this.pipeline(tideSource, 'responsive moon tide');
+		this.tide = this.pipeline(regionalTideSource(tideSource, false), 'responsive moon tide');
 		this.zoomRelief = this.pipeline(zoomReliefSource, 'zoom moonlit relief');
-		this.zoomTide = this.pipeline(zoomTideSource, 'zoom moon tide');
+		this.zoomTide = this.pipeline(regionalTideSource(zoomTideSource, true), 'zoom moon tide');
 		this.display = this.pipeline(displaySource, 'display');
 
 		const makeUrl = (file: string) => `${this.assetBase}/${file}`;
@@ -402,27 +451,24 @@ export class ReliefRenderer {
 			this.loadTexture(makeUrl(TEXTURE_NAMES.boundaries), false),
 			this.loadTexture(makeUrl(TEXTURE_NAMES.wings), false),
 		]);
-		if (this.disposed) {
-			gl.deleteTexture(overview);
-			gl.deleteTexture(coverage);
-			gl.deleteTexture(index);
-			gl.deleteTexture(boundaries);
-			gl.deleteTexture(wings);
-			return;
-		}
-		this.textures = { overview, coverage, index, boundaries, wings };
+		this.requests.signal.throwIfAborted();
+		this.textures = {
+			overview,
+			coverage,
+			index,
+			boundaries,
+			wings,
+			members: this.createMembershipTexture(),
+		};
 		this.pickFramebuffer = gl.createFramebuffer();
 		// Optional tall-viewport context texture shipped by the approved relief
 		// shaders; older shader snapshots without u_caps simply ignore it.
 		try {
 			if (this.relief?.uniforms.caps || this.zoomRelief?.uniforms.caps) {
-				const response = await fetch(makeUrl(TEXTURE_NAMES.verticalContext));
-				if (response.ok) {
-					this.verticalContext = await this.loadTexture(
-						makeUrl(TEXTURE_NAMES.verticalContext),
-						false,
-					);
-				}
+				this.verticalContext = await this.loadTexture(
+					makeUrl(TEXTURE_NAMES.verticalContext),
+					false,
+				);
 			}
 		} catch {
 			this.verticalContext = null;
@@ -437,10 +483,7 @@ export class ReliefRenderer {
 		if (this.midPromise) return this.midPromise;
 		this.midPromise = this.loadTexture(`${this.assetBase}/${TEXTURE_NAMES.midRelief}`, false).then(
 			(texture) => {
-				if (this.disposed) {
-					this.gl.deleteTexture(texture);
-					return;
-				}
+				this.requests.signal.throwIfAborted();
 				this.midRelief = texture;
 			},
 		);
@@ -640,6 +683,7 @@ export class ReliefRenderer {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.framebuffer);
 		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.tide);
+		this.bindMembership(u, scene);
 		this.bindTexture(0, this.content.texture);
 		this.bindTexture(1, this.textures.index);
 		this.bindTexture(2, this.textures.boundaries);
@@ -809,6 +853,7 @@ export class ReliefRenderer {
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.framebuffer);
 		gl.viewport(0, 0, this.targetWidth, this.targetHeight);
 		const u = this.use(this.zoomTide);
+		this.bindMembership(u, state);
 		this.bindTexture(0, this.content.texture);
 		this.bindTexture(3, priorTexture);
 		this.uniform1i(u, 'content', 0);
@@ -937,10 +982,11 @@ export class ReliefRenderer {
 		return [this.pickPixel[0], this.pickPixel[1], this.pickPixel[2]];
 	}
 
-	dispose(): void {
-		if (this.disposed) return;
-		this.disposed = true;
+	dispose(loseContext = false): void {
+		if (this.requests.signal.aborted) return;
+		this.requests.abort();
 		const gl = this.gl;
+		if (gl.isContextLost()) return;
 		this.deleteTarget(this.content);
 		this.deleteTarget(this.scene);
 		this.deleteTarget(this.prior);
@@ -968,6 +1014,6 @@ export class ReliefRenderer {
 		this.scene = null;
 		this.prior = null;
 		this.pickFramebuffer = null;
-		gl.getExtension('WEBGL_lose_context')?.loseContext();
+		if (loseContext) gl.getExtension('WEBGL_lose_context')?.loseContext();
 	}
 }

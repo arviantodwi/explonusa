@@ -83,6 +83,7 @@ export interface MapOptions {
 	onSelect?: (hit: RegionHit | null) => void;
 	onView?: (view: MapView) => void;
 	onReady?: () => void;
+	onContextLost?: () => void;
 	onError?: (error: Error) => void;
 }
 
@@ -254,6 +255,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let reduced = motion?.matches ?? false;
 
 	let renderer: ReliefRenderer | null = null;
+	let loadingRenderer: ReliefRenderer | null = null;
+	let listenersAttached = false;
 	let ready = false;
 	let destroyed = false;
 	let frame = 0;
@@ -266,6 +269,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	let active: RegionHit | null = null;
 	let previousActive: RegionHit | null = null;
 	let blend = 1;
+	let strength = 1;
 	let wake = 0;
 	let light = 0;
 	let mark = 0;
@@ -667,6 +671,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		active = null;
 		previousActive = null;
 		blend = 1;
+		strength = 1;
 		mark = performance.now();
 		dirtyScene = true;
 	}
@@ -860,10 +865,11 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 	function startMidRelief(): void {
 		if (midRequested || !renderer) return;
 		midRequested = true;
-		renderer
+		const current = renderer;
+		current
 			.ensureMidRelief()
 			.then(() => {
-				if (destroyed) return;
+				if (renderer !== current) return;
 				midReady = true;
 				midFailed = false;
 				reliefDirty = true;
@@ -871,7 +877,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				requestFrame();
 			})
 			.catch(() => {
-				if (destroyed) return;
+				if (renderer !== current) return;
 				midReady = false;
 				midFailed = true;
 				reliefDirty = true;
@@ -1357,7 +1363,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		if (!ready || destroyed || !renderer) return;
 		const size = canvasSize();
 		if (!size.width || !size.height) return;
-		const dt = Math.max(0.001, Math.min(0.15, (now - lastFrame) / 1000));
 		let resolveForDebug = 1;
 		lastFrame = now;
 
@@ -1412,29 +1417,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				priorState = null;
 			}
 		}
-
-		const nextActive = selected ?? hover;
-		if (!sameHit(nextActive, active)) {
-			const old = active;
-			previousActive = old;
-			active = nextActive;
-			mark = now;
-			blend = old && light > 0.03 && !sameHit(old, active) ? 0 : 1;
-		}
-		const on = active !== null;
-		const dtMs = dt * 1000;
-		const shift = (value: number, target: number, ms: number) =>
-			reduced ? target : value + clamp(target - value, -dtMs / ms, dtMs / ms);
-		const wakeTarget = on ? 1 : 0;
-		const dwell = reduced || Boolean(selected) || now - mark > 115 || light > 0;
-		const lightTarget = on && dwell ? 1 : 0;
-		wake = clamp(shift(wake, wakeTarget, on ? 420 : 580), 0, 1);
-		light = clamp(shift(light, lightTarget, on ? 330 : 260), 0, 1);
-		blend = clamp(shift(blend, 1, 235), 0, 1);
-		if (reduced || Math.abs(wake - wakeTarget) < 0.002) wake = wakeTarget;
-		if (reduced || Math.abs(light - lightTarget) < 0.002) light = lightTarget;
-		if (reduced || blend > 0.998) blend = 1;
-		if (!on && wake <= 0.001 && light <= 0.001) previousActive = null;
 
 		const zoomMode = camera.z > ZOOM_DEFINITION_START;
 		const bigView = viewRectBig(view);
@@ -1530,28 +1512,17 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		lastMode = zoomMode ? 'zoom' : 'responsive';
 
 		const softwareThrottle = renderer.isSoftware ? 66 : 0;
-		let needsScene: boolean;
-		if (zoomMode) {
-			const cameraChanged = zoomSceneKey !== lastZoomSceneKey;
-			const resolveActive = priorState !== null && !reduced;
-			const animating = Boolean(active) && !reduced;
-			needsScene =
-				dirtyScene ||
-				reliefDirty ||
-				cameraChanged ||
-				animating ||
-				wake > 0.001 ||
-				light > 0.001 ||
-				blend < 0.999 ||
-				resolveActive;
-		} else {
-			const animating = Boolean(active) && !reduced;
-			needsScene =
-				dirtyScene || reliefDirty || flight !== null || animating || wake > 0.001 || light > 0.001;
-		}
+		const needsScene =
+			dirtyScene ||
+			reliefDirty ||
+			isAnimating() ||
+			(zoomMode ? zoomSceneKey !== lastZoomSceneKey : flight !== null);
 		const sceneDue =
 			!softwareThrottle || now - lastSceneAt >= softwareThrottle || dirtyScene || reliefDirty;
 		if (needsScene && sceneDue) {
+			// An interruption must start from the last displayed blend, including
+			// when the software throttle skipped one or more scene draws.
+			updateTide(now, zoomMode);
 			let mouseX = -100;
 			let mouseY = -100;
 			if (pointer) {
@@ -1613,8 +1584,8 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 					island: active?.island ?? 0,
 					oldRegion: previousActive?.regionId ?? 0,
 					oldIsland: previousActive?.island ?? 0,
-					reveal: ease(wake),
-					amount: ease(light),
+					reveal: ease(wake) * strength,
+					amount: ease(light) * strength,
 					blend: ease(blend),
 					still: reduced ? 1.78 : 0,
 					priorViewGl,
@@ -1632,6 +1603,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				}
 				renderer.renderTide({
 					region: active?.regionId ?? 0,
+					oldRegion: previousActive?.regionId ?? 0,
 					island: active?.island ?? 0,
 					reveal: ease(wake),
 					amount: ease(light),
@@ -1653,20 +1625,65 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		emitView();
 		scheduleIdlePrefetch();
 
-		const animating = Boolean(active) && !reduced;
-		const flightActive = flight !== null;
 		const keepAnimating =
-			flightActive ||
-			animating ||
-			wake > 0.001 ||
-			light > 0.001 ||
-			blend < 0.999 ||
-			priorState !== null ||
-			reliefDirty ||
-			(dirtyScene && !document.hidden) ||
-			(needsScene && !sceneDue && !document.hidden) ||
-			(zoomMode && flightActive && !document.hidden);
+			flight !== null || isAnimating() || reliefDirty || dirtyScene || (needsScene && !sceneDue);
 		if (keepAnimating && !document.hidden) requestFrame();
+	}
+
+	function isAnimating(): boolean {
+		return !reduced && (active !== null || priorState !== null);
+	}
+
+	function updateTide(now: number, zoomMode: boolean): void {
+		const next = selected ?? hover;
+		const changed = next?.regionId !== active?.regionId;
+		const dt = clamp(now - lastSceneAt, 1, 150);
+		const shift = (value: number, target: number, ms: number) =>
+			value + clamp(target - value, -dt / ms, dt / ms);
+		if (changed && next) mark = now;
+
+		if (!zoomMode || reduced) {
+			active = next;
+			previousActive = null;
+			blend = strength = 1;
+		} else if (!next) {
+			// Fade the visible pair together. Advancing the mix while clearing
+			// would briefly illuminate a region that was barely visible.
+			if (active) {
+				strength = shift(strength, 0, 235);
+				if (strength === 0) {
+					active = previousActive = null;
+					blend = strength = 1;
+				}
+			}
+		} else {
+			if (changed && next.regionId === previousActive?.regionId) {
+				previousActive = active;
+				blend = 1 - blend;
+			} else if (changed) {
+				// A third region needs one of the two slots. Keep the stronger
+				// contribution at its current weight.
+				if (previousActive) {
+					const weight = ease(blend);
+					strength *= Math.max(weight, 1 - weight);
+					if (weight < 0.5) active = previousActive;
+				}
+				previousActive = active;
+				blend = previousActive && light > 0.03 ? 0 : 1;
+			} else {
+				// Time before a switch belongs to the outgoing region.
+				blend = shift(blend, 1, 235);
+				strength = shift(strength, 1, 235);
+			}
+			active = next;
+			if (blend === 1) previousActive = null;
+		}
+
+		const dwell = reduced || Boolean(selected) || now - mark > 115 || light > 0;
+		const wakeTarget = next ? 1 : 0;
+		const lightTarget = next && dwell ? 1 : 0;
+		wake = !active || reduced ? wakeTarget : shift(wake, wakeTarget, next ? 420 : 580);
+		light = !active || reduced ? lightTarget : shift(light, lightTarget, next ? 330 : 260);
 	}
 
 	function pickWorldInternal(worldXq4: number, worldYq4: number): RegionHit | null {
@@ -1965,6 +1982,33 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 
 	function onContextLost(event: Event): void {
 		event.preventDefault();
+		ready = false;
+		if (frame) cancelAnimationFrame(frame);
+		frame = 0;
+		loadingRenderer?.dispose();
+		loadingRenderer = null;
+		renderer?.dispose();
+		renderer = null;
+
+		// The camera and selection survive, but no retained GPU revision does.
+		clearRefineTimer();
+		cancelTerrainRetry();
+		releaseLatestPending(pendingRequestId);
+		activeMaskId = 0;
+		failedMask = null;
+		currentField = HOME_FIELD_RECORD;
+		acceptedFieldJob = null;
+		localTerrain = null;
+		terrainState = 'idle';
+		midRequested = midReady = midFailed = false;
+		lastZoomTerrain = null;
+		priorState = null;
+		resetVisualState();
+		options.onContextLost?.();
+	}
+
+	function onContextRestored(): void {
+		void initialiseRenderer();
 	}
 
 	function attachListeners(): void {
@@ -1974,7 +2018,6 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		canvas.addEventListener('pointercancel', onPointerCancel);
 		canvas.addEventListener('pointerleave', onPointerLeave);
 		canvas.addEventListener('wheel', onWheel, { passive: false });
-		canvas.addEventListener('webglcontextlost', onContextLost);
 		window.addEventListener('blur', onWindowBlur);
 		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('resize', onResize);
@@ -1993,6 +2036,7 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		canvas.removeEventListener('pointerleave', onPointerLeave);
 		canvas.removeEventListener('wheel', onWheel);
 		canvas.removeEventListener('webglcontextlost', onContextLost);
+		canvas.removeEventListener('webglcontextrestored', onContextRestored);
 		window.removeEventListener('blur', onWindowBlur);
 		document.removeEventListener('visibilitychange', onVisibility);
 		window.removeEventListener('resize', onResize);
@@ -2001,14 +2045,30 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 		resizeObserver = null;
 	}
 
-	const readyPromise = (async () => {
+	// A loss during initial loading must leave ready pending for the first good frame.
+	let resolveReady: () => void;
+	let rejectReady: (error: Error) => void;
+	const readyPromise = new Promise<void>((resolve, reject) => {
+		resolveReady = resolve;
+		rejectReady = reject;
+	});
+	readyPromise.catch(() => undefined);
+
+	async function initialiseRenderer(): Promise<void> {
+		let candidate: ReliefRenderer | null = null;
 		try {
-			renderer = await ReliefRenderer.create(canvas, assetBase);
-			if (destroyed) {
-				renderer.dispose();
-				return;
+			candidate = ReliefRenderer.create(canvas, assetBase);
+			loadingRenderer = candidate;
+			await candidate.initialise();
+			// WebGL reuses the context object across restores. Only this instance
+			// identifies the programs and textures built for the latest restore.
+			if (loadingRenderer !== candidate || candidate.isContextLost()) return;
+			renderer = candidate;
+			if (!listenersAttached) {
+				attachListeners();
+				listenersAttached = true;
 			}
-			attachListeners();
+			reduced = motion?.matches ?? false;
 			const size = canvasSize();
 			camera = limitCamera(camera, size.width, size.height, maxZoom);
 			refreshView();
@@ -2018,14 +2078,22 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			dirtyScene = true;
 			reliefDirty = true;
 			paint(lastFrame);
+			loadingRenderer = null;
+			resolveReady();
 			options.onReady?.();
 		} catch (error) {
+			if (destroyed || loadingRenderer !== candidate || candidate?.isContextLost()) return;
+			ready = false;
+			candidate?.dispose();
+			loadingRenderer = renderer = null;
 			const err = error instanceof Error ? error : new Error(String(error));
+			rejectReady(err);
 			options.onError?.(err);
-			throw err;
 		}
-	})();
-	readyPromise.catch(() => undefined);
+	}
+	canvas.addEventListener('webglcontextlost', onContextLost);
+	canvas.addEventListener('webglcontextrestored', onContextRestored);
+	void initialiseRenderer();
 
 	const api: MapEngine = {
 		ready: readyPromise,
@@ -2056,12 +2124,18 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 				Math.min(focusOptions.maxZoom ?? maxZoom, maxZoom),
 				focusOptions.padding ?? 28,
 			);
+			// Repeated region picks should only refit a displaced camera.
+			const ms = focusOptions.ms ?? 750;
+			const redundant = flight
+				? !reduced && ms > 0 && sameCamera(flight.b, target)
+				: sameCamera(camera, target);
+			if (!wheel?.pending && redundant) return;
 			armPrefetch();
 			clearIdlePrefetchTimer();
 			clearPendingFocusPrefetch();
 			const limited = limitCamera(target, size.width, size.height, maxZoom);
 			pendingFocusPrefetchTiles = focusParentTiles(limited, size);
-			flightTo(target, focusOptions.ms ?? 750, true);
+			flightTo(target, ms, true);
 			schedulePendingFocusFlush();
 		},
 		focusPoint(worldX, worldY, zoom, focusOptions = {}) {
@@ -2175,8 +2249,11 @@ export function createMap(canvas: HTMLCanvasElement, options: MapOptions = {}): 
 			pipeline?.cancelPrefetch();
 			pipeline?.dispose();
 			pipeline = null;
-			renderer?.dispose();
+			loadingRenderer?.dispose(true);
+			loadingRenderer = null;
+			renderer?.dispose(true);
 			renderer = null;
+			rejectReady(new DOMException('Map destroyed', 'AbortError'));
 		},
 	};
 

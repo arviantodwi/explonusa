@@ -1031,6 +1031,22 @@ const maskGraph = {
 	provinces: maskProvinces,
 };
 
+// Tiny parts can have different owners in the Fit raster and the worker graph.
+// Include direct land assignments from both, never offshore or adjacent regions.
+const members = Array.from({ length: regionMeta.length + 1 }, () => new Set());
+for (const [regionId, islandId] of maskGraph.regions) {
+	if (islandId > 0) members[regionId].add(islandId);
+}
+for (const { id } of regionMeta) {
+	if (!members[id].size) throw new Error(`No mask islands for region ${id}`);
+}
+for (const packed of islandCounts.keys()) {
+	const island = packed % 65536;
+	if (island > 0) members[Math.floor(packed / 65536)].add(island);
+}
+const byRegion = members.map((islands) => [...islands].sort((a, b) => a - b));
+const maxIslandId = Math.max(...byRegion.flat());
+
 const exactVotes = regionRows.reduce((a, r) => a + r.votes, 0);
 const minPrimaryVotes = Math.min(...regionRows.map((r) => r.votes));
 const maxSecondaryVotes = Math.max(0, ...regionRows.map((r) => r.secondaryVotes || 0));
@@ -1071,6 +1087,10 @@ fs.writeFileSync(
 	JSON.stringify({ quant: QUANT, frame: [1600, 960], regions: geometryOut }) + '\n',
 );
 fs.writeFileSync(path.join(outDir, 'masks.generated.json'), JSON.stringify(maskGraph) + '\n');
+fs.writeFileSync(
+	path.join(outDir, 'islands.generated.json'),
+	JSON.stringify({ maxIslandId, byRegion }) + '\n',
+);
 console.log(
 	JSON.stringify(
 		{
@@ -1086,6 +1106,8 @@ console.log(
 			regionsJsonBytes: fs.statSync(path.join(outDir, 'regions.generated.json')).size,
 			geometryJsonBytes: fs.statSync(path.join(outDir, 'geometry.generated.json')).size,
 			maskRegionParts: regionPartsFound,
+			multiIslandRegions: byRegion.filter((islands) => islands.length > 1).length,
+			maxIslandId,
 			maskCountryParts: countryPartsFound,
 			maskProvincePaths: provinceIdsFound.size,
 			maskProvinceRings: provincePathsFound,
